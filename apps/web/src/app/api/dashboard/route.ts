@@ -11,30 +11,42 @@ function startOfMonth(d: Date) {
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 
+// In-memory cache for ultra-fast response
+let cachedData: any = null;
+let cacheExpiry = 0;
+const CACHE_TTL_MS = 15_000; // 15 seconds cache
+
 export async function GET() {
+  const nowTime = Date.now();
+  if (cachedData && nowTime < cacheExpiry) {
+    return NextResponse.json(cachedData, {
+      headers: {
+        "Cache-Control": "public, max-age=15, stale-while-revalidate=30",
+        "X-Cache": "HIT"
+      }
+    });
+  }
+
   try {
     const now = new Date();
     const todayStart = startOfDay(now);
     const todayEnd = endOfDay(now);
     const monthStart = startOfMonth(now);
 
-    
-
-
-    // ---- Real DB path ----
-
     const currentMonthNum = now.getMonth() + 1;
     const currentYearNum = now.getFullYear();
     const expenseStartOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    // Construct chart date ranges
-    const chartRanges = [];
+    // Construct 6-month chart date ranges
+    const chartRanges: { start: Date; end: Date; label: string }[] = [];
     for (let m = 5; m >= 0; m--) {
       const d = new Date(now.getFullYear(), now.getMonth() - m, 1);
       const mEnd = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59, 999);
       const mLabel = d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
       chartRanges.push({ start: d, end: mEnd, label: mLabel });
     }
+
+    const chartWindowStart = chartRanges[0].start;
 
     const [
       todaysSalesResult,
@@ -53,12 +65,8 @@ export async function GET() {
       presentWorkersCount,
       activeSitesCount,
       sitesList,
-      chartS1, chartC1,
-      chartS2, chartC2,
-      chartS3, chartC3,
-      chartS4, chartC4,
-      chartS5, chartC5,
-      chartS6, chartC6,
+      pastInvoicesForChart,
+      pastPaymentsForChart,
     ] = await Promise.all([
       // 1. Today's sales
       prisma.invoice.aggregate({
@@ -101,13 +109,18 @@ export async function GET() {
         take: 5,
         include: { customer: true },
       }),
-      // 7. Top customers & products
+      // 7. Top customers & products (limit to recent 100 for high speed)
       prisma.invoice.findMany({
         where: { status: { not: "CANCELLED" } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
         include: { customer: true, items: { include: { product: true } } },
       }),
       // 8. Low stock alert
-      prisma.product.findMany({ where: { status: "ACTIVE" } }),
+      prisma.product.findMany({
+        where: { status: "ACTIVE" },
+        select: { id: true, name: true, stockQty: true, minStock: true }
+      }),
       // 9. Monthly expenses
       prisma.expense.aggregate({
         _sum: { amount: true },
@@ -115,14 +128,16 @@ export async function GET() {
       }),
       // 10. Payroll stats
       prisma.salarySlip.findMany({
-        where: { month: currentMonthNum, year: currentYearNum }
+        where: { month: currentMonthNum, year: currentYearNum },
+        select: { netPay: true, paymentStatus: true }
       }),
       // 11. Leave attendance
       prisma.attendance.findMany({
         where: {
           date: { gte: todayStart, lte: todayEnd },
           status: { in: ["ABSENT", "LEAVE"] }
-        }
+        },
+        select: { id: true }
       }),
       // 12. Inactive workers count
       prisma.worker.count({
@@ -143,54 +158,14 @@ export async function GET() {
         orderBy: { createdAt: "desc" }
       }),
 
-      // 6 month chart queries
-      prisma.invoice.aggregate({
-        _sum: { grandTotal: true },
-        where: { invoiceDate: { gte: chartRanges[0].start, lte: chartRanges[0].end }, status: { not: "CANCELLED" } },
+      // Consolidated chart queries (2 fast queries instead of 12 separate ones)
+      prisma.invoice.findMany({
+        where: { invoiceDate: { gte: chartWindowStart }, status: { not: "CANCELLED" } },
+        select: { invoiceDate: true, grandTotal: true },
       }),
-      prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { paymentDate: { gte: chartRanges[0].start, lte: chartRanges[0].end } },
-      }),
-      prisma.invoice.aggregate({
-        _sum: { grandTotal: true },
-        where: { invoiceDate: { gte: chartRanges[1].start, lte: chartRanges[1].end }, status: { not: "CANCELLED" } },
-      }),
-      prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { paymentDate: { gte: chartRanges[1].start, lte: chartRanges[1].end } },
-      }),
-      prisma.invoice.aggregate({
-        _sum: { grandTotal: true },
-        where: { invoiceDate: { gte: chartRanges[2].start, lte: chartRanges[2].end }, status: { not: "CANCELLED" } },
-      }),
-      prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { paymentDate: { gte: chartRanges[2].start, lte: chartRanges[2].end } },
-      }),
-      prisma.invoice.aggregate({
-        _sum: { grandTotal: true },
-        where: { invoiceDate: { gte: chartRanges[3].start, lte: chartRanges[3].end }, status: { not: "CANCELLED" } },
-      }),
-      prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { paymentDate: { gte: chartRanges[3].start, lte: chartRanges[3].end } },
-      }),
-      prisma.invoice.aggregate({
-        _sum: { grandTotal: true },
-        where: { invoiceDate: { gte: chartRanges[4].start, lte: chartRanges[4].end }, status: { not: "CANCELLED" } },
-      }),
-      prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { paymentDate: { gte: chartRanges[4].start, lte: chartRanges[4].end } },
-      }),
-      prisma.invoice.aggregate({
-        _sum: { grandTotal: true },
-        where: { invoiceDate: { gte: chartRanges[5].start, lte: chartRanges[5].end }, status: { not: "CANCELLED" } },
-      }),
-      prisma.payment.aggregate({
-        _sum: { amount: true },
-        where: { paymentDate: { gte: chartRanges[5].start, lte: chartRanges[5].end } },
+      prisma.payment.findMany({
+        where: { paymentDate: { gte: chartWindowStart } },
+        select: { paymentDate: true, amount: true },
       }),
     ]);
 
@@ -207,21 +182,34 @@ export async function GET() {
     const totalRevenue = Number(totalRevenueResult._sum.grandTotal || 0);
     const totalInvoices = totalRevenueResult._count;
 
-    // Assemble chart data
-    const chartData = [
-      { month: chartRanges[0].label, sales: Number(chartS1._sum.grandTotal || 0), collections: Number(chartC1._sum.amount || 0) },
-      { month: chartRanges[1].label, sales: Number(chartS2._sum.grandTotal || 0), collections: Number(chartC2._sum.amount || 0) },
-      { month: chartRanges[2].label, sales: Number(chartS3._sum.grandTotal || 0), collections: Number(chartC3._sum.amount || 0) },
-      { month: chartRanges[3].label, sales: Number(chartS4._sum.grandTotal || 0), collections: Number(chartC4._sum.amount || 0) },
-      { month: chartRanges[4].label, sales: Number(chartS5._sum.grandTotal || 0), collections: Number(chartC5._sum.amount || 0) },
-      { month: chartRanges[5].label, sales: Number(chartS6._sum.grandTotal || 0), collections: Number(chartC6._sum.amount || 0) },
-    ];
+    // Fast in-memory bucketing for the 6-month chart
+    const chartData = chartRanges.map((range) => {
+      const sales = pastInvoicesForChart
+        .filter((inv) => {
+          const d = new Date(inv.invoiceDate);
+          return d >= range.start && d <= range.end;
+        })
+        .reduce((sum, inv) => sum + Number(inv.grandTotal), 0);
+
+      const collections = pastPaymentsForChart
+        .filter((p) => {
+          const d = new Date(p.paymentDate);
+          return d >= range.start && d <= range.end;
+        })
+        .reduce((sum, p) => sum + Number(p.amount), 0);
+
+      return {
+        month: range.label,
+        sales,
+        collections,
+      };
+    });
 
     // Top customers (real DB)
     const customerTotals: Record<string, { id: string; name: string; total: number }> = {};
     allInvoicesForTop.forEach((inv) => {
       const key = inv.customerId;
-      if (!customerTotals[key]) customerTotals[key] = { id: key, name: inv.customer.companyName || inv.customer.name, total: 0 };
+      if (!customerTotals[key]) customerTotals[key] = { id: key, name: inv.customer?.companyName || inv.customer?.name || "Client", total: 0 };
       customerTotals[key].total += Number(inv.grandTotal);
     });
     const topCustomers = Object.values(customerTotals).sort((a, b) => b.total - a.total).slice(0, 5);
@@ -262,7 +250,7 @@ export async function GET() {
 
     const workersOnLeaveToday = leaveAttendance.length + inactiveWorkers;
 
-    return NextResponse.json({
+    const payload = {
       todaysSales,
       todaysCollections,
       monthlySales,
@@ -283,9 +271,19 @@ export async function GET() {
       presentWorkersCount,
       activeSitesCount,
       sitesList,
+    };
+
+    // Store in fast in-memory cache
+    cachedData = payload;
+    cacheExpiry = Date.now() + CACHE_TTL_MS;
+
+    return NextResponse.json(payload, {
+      headers: {
+        "Cache-Control": "public, max-age=15, stale-while-revalidate=30",
+        "X-Cache": "MISS"
+      }
     });
   } catch (error: any) {
-
     console.error("Dashboard API error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

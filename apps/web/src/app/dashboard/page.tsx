@@ -36,40 +36,18 @@ import {
   HelpCircle
 } from "lucide-react";
 
-// Dynamically import Recharts to avoid SSR issues
+// Dynamically import isolated chart component to optimize bundle and eliminate layout thrashing
 import dynamic from "next/dynamic";
-const ResponsiveContainer = dynamic(
-  () => import("recharts").then((m) => m.ResponsiveContainer),
-  { ssr: false }
-);
-const BarChart = dynamic(
-  () => import("recharts").then((m) => m.BarChart),
-  { ssr: false }
-);
-const Bar = dynamic(
-  () => import("recharts").then((m) => m.Bar),
-  { ssr: false }
-);
-const XAxis = dynamic(
-  () => import("recharts").then((m) => m.XAxis),
-  { ssr: false }
-);
-const YAxis = dynamic(
-  () => import("recharts").then((m) => m.YAxis),
-  { ssr: false }
-);
-const CartesianGrid = dynamic(
-  () => import("recharts").then((m) => m.CartesianGrid),
-  { ssr: false }
-);
-const Tooltip = dynamic(
-  () => import("recharts").then((m) => m.Tooltip),
-  { ssr: false }
-);
-const Legend = dynamic(
-  () => import("recharts").then((m) => m.Legend),
-  { ssr: false }
-);
+const RevenueChart = dynamic(() => import("./revenue-chart"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[270px] w-full flex items-center justify-center text-muted-foreground text-xs font-medium">
+      Loading chart...
+    </div>
+  ),
+});
+
+let clientCachedDashboard: DashboardData | null = null;
 
 interface DashboardData {
   todaysSales: number;
@@ -88,6 +66,10 @@ interface DashboardData {
   payrollPaid?: number;
   payrollPending?: number;
   workersOnLeaveToday?: number;
+  presentWorkersCount?: number;
+  totalWorkersCount?: number;
+  activeSitesCount?: number;
+  sitesList?: any[];
 }
 
 function formatINR(val: number) {
@@ -146,9 +128,9 @@ export default function DashboardPage() {
    ADMIN DASHBOARD COMPONENT (INSPIRED BY PNG)
    ========================================== */
 function AdminDashboard({ user }: { user: any }) {
-  const [data, setData] = React.useState<DashboardData | null>(null);
+  const [data, setData] = React.useState<DashboardData | null>(clientCachedDashboard);
   const [pendingIssues, setPendingIssues] = React.useState<any[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
+  const [isLoading, setIsLoading] = React.useState(!clientCachedDashboard);
   const [error, setError] = React.useState<string | null>(null);
   const [isProcessingApproval, setIsProcessingApproval] = React.useState<string | null>(null);
 
@@ -181,6 +163,7 @@ function AdminDashboard({ user }: { user: any }) {
       const res = await fetch("/api/dashboard");
       const json = await res.json();
       if (res.ok) {
+        clientCachedDashboard = json;
         setData(json);
       } else {
         throw new Error(json.error || "Failed to load dashboard");
@@ -272,42 +255,41 @@ function AdminDashboard({ user }: { user: any }) {
   const displayFirstName = userName.charAt(0).toUpperCase() + userName.slice(1);
 
   return (
-    <div className="space-y-8 pb-12 relative">
+    <div className="space-y-6 pb-12 relative">
       {/* 1. Header Banner & Quick Actions Section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-card via-muted/30 to-muted/50 p-6 rounded-2xl border border-slate-300 dark:border-slate-800 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1">
         <div>
-          <h1 className="text-2xl md:text-3xl font-black text-foreground tracking-tight flex items-center gap-2">
-            Good Morning, {displayFirstName}
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+            Good morning, {displayFirstName}
           </h1>
-          <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1.5 font-semibold">
-            <span className="flex items-center gap-1.5">
-              <CalendarDays size={14} className="text-amber-500" />
-              {new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" })}
-            </span>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1 flex items-center gap-2">
+            <span>{new Date().toLocaleDateString("en-IN", { weekday: "long", month: "short", day: "numeric", year: "numeric" })}</span>
             <span>•</span>
-            <span className="flex items-center gap-1.5 text-emerald-500 font-bold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              System Online
+            <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium text-xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              ERP Operational
             </span>
-          </div>
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
           <Button
             variant="outline"
+            size="sm"
             onClick={() => setShowExportModal(true)}
-            className="gap-2 border-slate-300 dark:border-slate-700 hover:bg-muted text-xs font-bold py-2.5 px-4 rounded-xl cursor-pointer"
+            className="gap-2 text-xs font-semibold rounded-lg shadow-2xs cursor-pointer hover:bg-muted border-border/80 justify-center"
           >
-            <FileSpreadsheet size={15} className="text-amber-500" />
-            Export Report
+            <FileSpreadsheet size={15} className="text-muted-foreground shrink-0" />
+            <span>Export Report</span>
           </Button>
 
           <Button
+            size="sm"
             onClick={() => setShowWorkOrderModal(true)}
-            className="gap-2 bg-slate-900 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-600 dark:text-slate-950 text-white font-bold text-xs py-2.5 px-4 rounded-xl shadow-md cursor-pointer transition-all hover:scale-[1.02]"
+            className="gap-2 bg-primary text-white hover:bg-primary/90 text-xs font-semibold rounded-lg shadow-2xs cursor-pointer transition-all justify-center"
           >
-            <Plus size={16} />
-            New Work Order
+            <Plus size={15} className="shrink-0" />
+            <span>New Work Order</span>
           </Button>
         </div>
       </div>
@@ -315,153 +297,139 @@ function AdminDashboard({ user }: { user: any }) {
       {/* Loading State */}
       {isLoading && (
         <div className="flex items-center justify-center py-20">
-          <Loader2 size={36} className="animate-spin text-amber-500" />
+          <Loader2 size={36} className="animate-spin text-primary" />
         </div>
       )}
 
       {/* Error State */}
       {error && (
-        <div className="rounded-2xl border border-red-200 bg-red-50 dark:bg-red-950/20 p-6 text-center shadow-sm">
-          <AlertCircle className="mx-auto mb-2 text-red-500" size={28} />
-          <p className="text-sm font-bold text-red-700 dark:text-red-400">{error}</p>
+        <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/20 p-5 text-center shadow-xs">
+          <AlertCircle className="mx-auto mb-2 text-red-500" size={24} />
+          <p className="text-sm font-semibold text-red-700 dark:text-red-400">{error}</p>
         </div>
       )}
 
       {!isLoading && (
         <>
-          {/* 2. Top 4 KPI Stat Cards Grid (Dynamic from Database) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {/* 2. Top 4 KPI Stat Cards Grid with SVG hover effects */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             
             {/* Card 1: TODAY'S ATTENDANCE */}
-            <Card className="border border-slate-300/90 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-200 bg-card rounded-2xl overflow-hidden">
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                    <CalendarDays size={22} />
-                  </div>
-                  <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full flex items-center gap-1">
-                    Live
-                  </span>
+            <div className="group bg-card border border-border/80 rounded-xl p-5 shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all duration-200">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  Today's Attendance
+                </span>
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                  <CalendarDays size={18} />
                 </div>
-                <div className="mt-4">
-                  <p className="text-[11px] font-extrabold tracking-wider uppercase text-muted-foreground">
-                    TODAY'S ATTENDANCE
-                  </p>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-                      {data ? (data.presentWorkersCount || 0) : 0}
-                    </span>
-                    <span className="text-xs font-bold text-muted-foreground">
-                      / {data ? (data.totalWorkersCount || 0) : 0}
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
+                  {data ? (data.presentWorkersCount || 0) : 0}
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  / {data ? (data.totalWorkersCount || 0) : 0} workers
+                </span>
+              </div>
+              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live on-site
+              </div>
+            </div>
 
             {/* Card 2: ACTIVE SITES */}
-            <Card className="border border-slate-300/90 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-200 bg-card rounded-2xl overflow-hidden">
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                    <MapPin size={22} />
-                  </div>
-                  <span className="text-[11px] font-extrabold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full">
-                    Active
-                  </span>
+            <div className="group bg-card border border-border/80 rounded-xl p-5 shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all duration-200">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  Active Sites
+                </span>
+                <div className="w-9 h-9 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                  <MapPin size={18} />
                 </div>
-                <div className="mt-4">
-                  <p className="text-[11px] font-extrabold tracking-wider uppercase text-muted-foreground">
-                    ACTIVE SITES
-                  </p>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-                      {data ? (data.activeSitesCount || 0) : 0}
-                    </span>
-                    <span className="text-xs font-bold text-muted-foreground">
-                      Locations
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
+                  {data ? (data.activeSitesCount || 0) : 0}
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Locations
+                </span>
+              </div>
+              <div className="mt-2 text-[11px] text-muted-foreground">
+                Fabrication & site erection
+              </div>
+            </div>
 
             {/* Card 3: MONTHLY REVENUE */}
-            <Card className="border border-slate-300/90 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-200 bg-card rounded-2xl overflow-hidden">
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                    <Coins size={22} />
-                  </div>
-                  <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full">
-                    Month
-                  </span>
+            <div className="group bg-card border border-border/80 rounded-xl p-5 shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all duration-200">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  Monthly Revenue
+                </span>
+                <div className="w-9 h-9 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                  <Coins size={18} />
                 </div>
-                <div className="mt-4">
-                  <p className="text-[11px] font-extrabold tracking-wider uppercase text-muted-foreground">
-                    MONTHLY REVENUE
-                  </p>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-xl sm:text-2xl font-black text-foreground tracking-tight truncate">
-                      {data ? formatINR(data.monthlySales || 0) : "₹0"}
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
+              <div className="mt-3">
+                <span className="text-lg sm:text-xl md:text-2xl font-bold text-foreground tracking-tight truncate block">
+                  {data ? formatINR(data.monthlySales || 0) : "₹0.00"}
+                </span>
+              </div>
+              <div className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground font-medium">
+                <TrendingUp size={13} className="text-emerald-500" />
+                Current billing cycle
+              </div>
+            </div>
 
             {/* Card 4: PENDING INVOICES */}
-            <Card className="border border-slate-300/90 dark:border-slate-800 shadow-sm hover:shadow-md transition-all duration-200 bg-card rounded-2xl overflow-hidden">
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                    <Receipt size={22} />
-                  </div>
-                  <span className="text-[11px] font-extrabold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2.5 py-1 rounded-full">
-                    Due
-                  </span>
+            <div className="group bg-card border border-border/80 rounded-xl p-5 shadow-2xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all duration-200">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                  Pending Invoices
+                </span>
+                <div className="w-9 h-9 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center transition-transform duration-200 group-hover:scale-110">
+                  <Receipt size={18} />
                 </div>
-                <div className="mt-4">
-                  <p className="text-[11px] font-extrabold tracking-wider uppercase text-muted-foreground">
-                    PENDING INVOICES
-                  </p>
-                  <div className="mt-1 flex items-baseline gap-1.5">
-                    <span className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">
-                      {data ? (data.pendingCount || 0) : 0}
-                    </span>
-                    <span className="text-xs font-bold text-muted-foreground">
-                      Unpaid
-                    </span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight">
+                  {data ? (data.pendingCount || 0) : 0}
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Unpaid
+                </span>
+              </div>
+              <div className="mt-2 text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+                Awaiting settlement
+              </div>
+            </div>
 
           </div>
 
           {/* Pending Material Issues Approval Bar */}
           {pendingIssues.length > 0 && (
-            <Card className="border border-amber-500/30 shadow-md overflow-hidden bg-gradient-to-r from-amber-500/5 to-amber-500/10 rounded-2xl">
-              <CardHeader className="py-4 px-6 border-b border-amber-500/20 flex flex-row items-center justify-between">
+            <div className="border border-amber-500/30 rounded-xl overflow-hidden bg-amber-500/5 shadow-2xs">
+              <div className="py-3 px-5 border-b border-amber-500/20 flex flex-row items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="text-amber-500" size={20} />
-                  <CardTitle className="text-base font-extrabold text-foreground">
+                  <AlertTriangle className="text-amber-500" size={17} />
+                  <h3 className="text-sm font-bold text-foreground">
                     Pending Material Approvals ({pendingIssues.length})
-                  </CardTitle>
+                  </h3>
                 </div>
-                <span className="text-xs text-amber-600 dark:text-amber-400 font-bold">Action Required</span>
-              </CardHeader>
-              <CardContent className="p-0 divide-y divide-border/60">
+                <span className="text-xs text-amber-600 dark:text-amber-400 font-semibold">Action Required</span>
+              </div>
+              <div className="p-0 divide-y divide-border/60">
                 {pendingIssues.map((issue) => (
-                  <div key={issue.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div key={issue.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900 text-amber-400 font-bold uppercase">
                           {issue.site?.name || "Factory Site"}
                         </span>
-                        <span className="text-xs text-muted-foreground">Requested by {issue.createdByName || "Site Manager"}</span>
+                        <span className="text-muted-foreground">Requested by {issue.createdByName || "Site Manager"}</span>
                       </div>
-                      <p className="text-sm font-bold text-foreground">
+                      <p className="font-semibold text-foreground">
                         {issue.product?.name || "Material Items"}{" "}
                         <span className="text-muted-foreground font-normal">x {issue.qty} {issue.product?.unit || "units"}</span>
                       </p>
@@ -469,17 +437,17 @@ function AdminDashboard({ user }: { user: any }) {
                     <div className="flex items-center gap-2">
                       <Button
                         size="sm"
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1 text-xs font-bold rounded-xl cursor-pointer"
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1 text-xs font-semibold rounded-lg cursor-pointer py-1 px-3"
                         disabled={isProcessingApproval !== null}
                         onClick={() => handleMaterialRequest(issue.id, "APPROVED")}
                       >
-                        {isProcessingApproval === issue.id ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+                        {isProcessingApproval === issue.id ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
                         Approve
                       </Button>
                       <Button
                         size="sm"
                         variant="danger"
-                        className="text-xs font-bold rounded-xl cursor-pointer"
+                        className="text-xs font-semibold rounded-lg cursor-pointer py-1 px-3"
                         disabled={isProcessingApproval !== null}
                         onClick={() => handleMaterialRequest(issue.id, "REJECTED")}
                       >
@@ -488,34 +456,34 @@ function AdminDashboard({ user }: { user: any }) {
                     </div>
                   </div>
                 ))}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           )}
 
           {/* 3. Middle Section: Revenue vs Expenses (2/3) & Project Progress (1/3) */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             
             {/* Left 2/3: Revenue vs Expenses Chart */}
-            <Card className="lg:col-span-2 border border-slate-300/90 dark:border-slate-800 shadow-sm bg-card rounded-2xl overflow-hidden flex flex-col">
-              <CardHeader className="flex flex-row items-center justify-between p-6 pb-4">
+            <div className="lg:col-span-2 border border-border/80 shadow-2xs bg-card rounded-xl overflow-hidden flex flex-col p-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4">
                 <div>
-                  <CardTitle className="text-lg font-black text-foreground">
+                  <h3 className="text-base font-bold text-foreground">
                     Revenue vs Collections
-                  </CardTitle>
+                  </h3>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Monthly financial breakdown from database records
+                    Monthly billing overview from live database records
                   </p>
                 </div>
                 
                 {/* Time Range Pills */}
-                <div className="flex items-center bg-muted/80 p-1 rounded-xl border border-border/60">
+                <div className="flex items-center bg-muted/80 p-0.5 rounded-lg border border-border/60 self-start sm:self-auto">
                   {(["6M", "1Y", "ALL"] as const).map((tab) => (
                     <button
                       key={tab}
                       onClick={() => setTimeRange(tab)}
-                      className={`px-3 py-1 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                         timeRange === tab
-                          ? "bg-card text-foreground shadow-xs"
+                          ? "bg-card text-foreground shadow-2xs"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -523,149 +491,84 @@ function AdminDashboard({ user }: { user: any }) {
                     </button>
                   ))}
                 </div>
-              </CardHeader>
+              </div>
 
-              <CardContent className="flex-1 min-h-[300px] p-6 pt-2">
-                {activeChartData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={290}>
-                    <BarChart data={activeChartData} margin={{ top: 20, right: 10, left: -15, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="currentColor" className="text-slate-200 dark:text-slate-800" opacity={0.6} />
-                      <XAxis
-                        dataKey="month"
-                        stroke="currentColor"
-                        className="text-slate-600 dark:text-slate-300 font-bold"
-                        fontSize={11}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <YAxis
-                        stroke="currentColor"
-                        className="text-slate-600 dark:text-slate-300 font-bold"
-                        fontSize={11}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`}
-                      />
-                      <Tooltip
-                        cursor={{ fill: "rgba(148, 163, 184, 0.12)" }}
-                        content={({ active, payload, label }: any) => {
-                          if (active && payload && payload.length) {
-                            return (
-                              <div className="bg-slate-900 text-white border border-slate-700 p-3.5 rounded-xl shadow-2xl text-xs space-y-2 pointer-events-none min-w-[170px] z-50">
-                                <div className="flex items-center justify-between border-b border-slate-700/80 pb-1.5">
-                                  <span className="font-black text-slate-100 text-xs">{label}</span>
-                                  <span className="text-[10px] text-amber-400 font-extrabold uppercase tracking-wider">Financials</span>
-                                </div>
-                                <div className="space-y-2 pt-0.5">
-                                  {payload.map((entry: any, index: number) => {
-                                    const valNum = Number(entry.value || 0);
-                                    const formattedVal = valNum >= 100000 
-                                      ? `₹${(valNum / 100000).toFixed(2)} Lakhs`
-                                      : `₹${valNum.toLocaleString("en-IN")}`;
-
-                                    return (
-                                      <div key={`item-${index}`} className="flex items-center justify-between gap-4">
-                                        <span className="flex items-center gap-1.5 font-bold text-xs" style={{ color: entry.color }}>
-                                          <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
-                                          {entry.name || (entry.dataKey === "revenue" ? "Sales" : "Collections")}:
-                                        </span>
-                                        <span className="text-white font-black text-xs tracking-tight">
-                                          {formattedVal}
-                                        </span>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            );
-                          }
-                          return null;
-                        }}
-                      />
-                      <Bar dataKey="revenue" name="Sales" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={45} />
-                      <Bar dataKey="expenses" name="Collections" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={45} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-20 text-muted-foreground text-xs font-semibold">
-                    No financial transaction history available in DB.
-                  </div>
-                )}
+              <div className="flex-1 min-h-[280px] pt-2">
+                <RevenueChart data={activeChartData} />
 
                 {/* Legend Below Chart */}
-                <div className="flex items-center justify-center gap-6 pt-4 border-t border-border/60">
-                  <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                    <span className="w-3 h-3 rounded-full bg-blue-500"></span>
+                <div className="flex items-center justify-center gap-6 pt-3 border-t border-border/60">
+                  <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
                     <span>Sales Revenue</span>
                   </div>
-                  <div className="flex items-center gap-2 text-xs font-bold text-foreground">
-                    <span className="w-3 h-3 rounded-full bg-amber-500"></span>
+                  <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
                     <span>Collections</span>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
-            {/* Right 1/3: Project Progress Card (Real Database Sites List) */}
-            <div className="border border-slate-800 shadow-2xl bg-slate-900 text-slate-100 rounded-2xl overflow-hidden flex flex-col justify-between p-6">
+            {/* Right 1/3: Project Progress Card */}
+            <div className="border border-border/80 shadow-2xs bg-card rounded-xl overflow-hidden flex flex-col justify-between p-5">
               <div>
                 <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-black text-white">Active Projects</h3>
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shadow-sm shadow-amber-400/50"></span>
+                  <h3 className="text-base font-bold text-foreground">Active Projects</h3>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 </div>
-                <p className="text-xs text-slate-300 font-medium mt-1">
-                  Database sites & locations list
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Current site progress & deployments
                 </p>
               </div>
 
-              <div className="my-6">
+              <div className="my-5">
                 {/* Donut Progress Ring */}
                 <div className="flex flex-col items-center justify-center relative">
-                  <div className="relative w-40 h-40 flex items-center justify-center">
+                  <div className="relative w-36 h-36 flex items-center justify-center">
                     <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                      <circle cx="50" cy="50" r="40" stroke="#1e293b" strokeWidth="10" fill="none" />
+                      <circle cx="50" cy="50" r="40" stroke="currentColor" className="text-muted/60" strokeWidth="8" fill="none" />
                       <circle
                         cx="50"
                         cy="50"
                         r="40"
                         stroke="#f59e0b"
-                        strokeWidth="10"
+                        strokeWidth="8"
                         strokeDasharray="251.2"
                         strokeDashoffset="62.8"
                         strokeLinecap="round"
                         fill="none"
                         className="transition-all duration-1000 ease-out"
-                        style={{ filter: "drop-shadow(0 0 8px rgba(245, 158, 11, 0.5))" }}
                       />
                     </svg>
                     
                     <div className="absolute flex flex-col items-center justify-center text-center">
-                      <span className="text-2xl font-black text-white tracking-tight">
+                      <span className="text-2xl font-bold text-foreground tracking-tight">
                         {data?.sitesList?.length || data?.activeSitesCount || 0}
                       </span>
-                      <span className="text-[9px] font-black text-amber-400 tracking-widest uppercase mt-0.5">
-                        SITES ONLINE
+                      <span className="text-[9px] font-bold text-muted-foreground tracking-widest uppercase mt-0.5">
+                        SITES ACTIVE
                       </span>
                     </div>
                   </div>
                 </div>
 
                 {/* Progress bars list from DB */}
-                <div className="space-y-4 pt-4">
+                <div className="space-y-3 pt-3">
                   {data?.sitesList && data.sitesList.length > 0 ? (
                     data.sitesList.map((site: any, idx: number) => (
                       <div key={site.id || idx}>
-                        <div className="flex justify-between text-xs font-bold mb-1.5">
-                          <span className="text-slate-100 truncate max-w-[180px]">{site.name}</span>
-                          <span className="text-amber-400 font-black">{site.location || "Active"}</span>
+                        <div className="flex justify-between text-xs font-medium mb-1">
+                          <span className="text-foreground truncate max-w-[160px]">{site.name}</span>
+                          <span className="text-amber-600 dark:text-amber-400 font-semibold">{site.location || "Active"}</span>
                         </div>
-                        <div className="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-700/50">
-                          <div className="h-full bg-amber-400 rounded-full" style={{ width: `${80 - idx * 15}%` }}></div>
+                        <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div className="h-full bg-amber-500 rounded-full" style={{ width: `${80 - idx * 15}%` }}></div>
                         </div>
                       </div>
                     ))
                   ) : (
-                    <p className="text-xs text-slate-400 text-center py-4">No active sites registered in DB.</p>
+                    <p className="text-xs text-muted-foreground text-center py-4">No active sites registered in DB.</p>
                   )}
                 </div>
 
@@ -675,35 +578,35 @@ function AdminDashboard({ user }: { user: any }) {
           </div>
 
           {/* 4. Bottom Section: Recent Database Invoices & Payroll */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             
             {/* Left 1/2: Recent Invoices Feed */}
-            <Card className="border border-border/80 shadow-sm bg-card rounded-2xl overflow-hidden flex flex-col justify-between">
-              <CardHeader className="flex flex-row items-center justify-between p-6 pb-4">
-                <CardTitle className="text-lg font-black text-foreground">
+            <div className="border border-border/80 shadow-2xs bg-card rounded-xl overflow-hidden flex flex-col justify-between p-5">
+              <div className="flex flex-row items-center justify-between pb-3">
+                <h3 className="text-base font-bold text-foreground">
                   Recent Invoices
-                </CardTitle>
-                <Link href="/invoices" className="text-xs font-extrabold text-amber-500 hover:underline">
-                  View Invoices
+                </h3>
+                <Link href="/invoices" className="text-xs font-semibold text-primary hover:underline">
+                  View All
                 </Link>
-              </CardHeader>
+              </div>
 
-              <CardContent className="p-6 pt-2 space-y-4">
+              <div className="pt-2 space-y-2.5">
                 {data?.recentInvoices && data.recentInvoices.length > 0 ? (
                   data.recentInvoices.map((inv: any) => (
-                    <div key={inv.id} className="flex items-center justify-between p-3 rounded-xl bg-muted/40 border border-border/60">
+                    <div key={inv.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/40 hover:bg-muted/70 border border-border/60 transition-colors">
                       <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
-                          <Receipt size={16} />
+                        <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                          <Receipt size={15} />
                         </div>
                         <div>
-                          <p className="text-xs font-extrabold text-foreground">{inv.invoiceNumber}</p>
-                          <p className="text-[10px] font-semibold text-muted-foreground">{inv.customer?.companyName || inv.customer?.name || "Client"}</p>
+                          <p className="text-xs font-bold text-foreground">{inv.invoiceNumber}</p>
+                          <p className="text-[11px] text-muted-foreground truncate max-w-[180px]">{inv.customer?.companyName || inv.customer?.name || "Client"}</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs font-black text-foreground">{formatINR(Number(inv.grandTotal))}</p>
-                        <span className={`text-[9px] font-extrabold ${inv.paymentStatus === "PAID" ? "text-emerald-500" : "text-amber-500"}`}>
+                        <p className="text-xs font-bold text-foreground">{formatINR(Number(inv.grandTotal))}</p>
+                        <span className={`text-[10px] font-semibold ${inv.paymentStatus === "PAID" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
                           {inv.paymentStatus}
                         </span>
                       </div>
@@ -712,78 +615,70 @@ function AdminDashboard({ user }: { user: any }) {
                 ) : (
                   <p className="text-xs text-muted-foreground text-center py-6">No recent invoices recorded in database.</p>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
             {/* Right 1/2: Database Salary Slips & Payroll */}
-            <Card className="border border-border/80 shadow-sm bg-card rounded-2xl overflow-hidden flex flex-col justify-between">
-              <CardHeader className="flex flex-row items-center justify-between p-6 pb-4">
-                <CardTitle className="text-lg font-black text-foreground">
+            <div className="border border-border/80 shadow-2xs bg-card rounded-xl overflow-hidden flex flex-col justify-between p-5">
+              <div className="flex flex-row items-center justify-between pb-3">
+                <h3 className="text-base font-bold text-foreground">
                   Salary & Payroll Overview
-                </CardTitle>
-                <Link href="/salary-slips" className="text-xs font-extrabold text-amber-500 hover:underline">
-                  View Salary Slips
+                </h3>
+                <Link href="/salary-slips" className="text-xs font-semibold text-primary hover:underline">
+                  View All
                 </Link>
-              </CardHeader>
+              </div>
 
-              <CardContent className="p-6 pt-2 space-y-5">
+              <div className="pt-2 space-y-3">
                 
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-muted/40 border border-border/60">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-muted/40 border border-border/60">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                      <CheckCircle2 size={18} />
+                    <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 size={16} />
                     </div>
                     <div>
-                      <p className="text-xs font-extrabold text-foreground">Paid Salary Slips</p>
-                      <p className="text-[10px] font-bold text-muted-foreground">Processed Payments</p>
+                      <p className="text-xs font-bold text-foreground">Paid Salary Slips</p>
+                      <p className="text-[10px] text-muted-foreground">Processed Settlements</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-black text-foreground">{data ? formatINR(data.payrollPaid || 0) : "₹0"}</p>
-                    <span className="text-[9px] font-extrabold text-emerald-500">PAID</span>
+                    <p className="text-xs font-bold text-foreground">{data ? formatINR(data.payrollPaid || 0) : "₹0"}</p>
+                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">PAID</span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-muted/40 border border-border/60">
+                <div className="flex items-center justify-between p-3 rounded-lg bg-muted/40 border border-border/60">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20">
-                      <Clock size={18} />
+                    <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                      <Clock size={16} />
                     </div>
                     <div>
-                      <p className="text-xs font-extrabold text-foreground">Pending Payroll</p>
-                      <p className="text-[10px] font-bold text-muted-foreground">Unpaid Slips</p>
+                      <p className="text-xs font-bold text-foreground">Pending Payroll</p>
+                      <p className="text-[10px] text-muted-foreground">Awaiting Release</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-black text-foreground">{data ? formatINR(data.payrollPending || 0) : "₹0"}</p>
-                    <span className="text-[9px] font-extrabold text-amber-500">PENDING</span>
+                    <p className="text-xs font-bold text-foreground">{data ? formatINR(data.payrollPending || 0) : "₹0"}</p>
+                    <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">PENDING</span>
                   </div>
                 </div>
 
-                <Link href="/salary-slips" className="block w-full">
+                <Link href="/salary-slips" className="block w-full pt-1">
                   <Button
                     variant="outline"
-                    className="w-full py-3 rounded-xl border-border/80 hover:bg-muted font-bold text-xs cursor-pointer transition-all"
+                    size="sm"
+                    className="w-full py-2 rounded-lg border-border/80 hover:bg-muted font-semibold text-xs cursor-pointer transition-all"
                   >
                     Manage Salary Slips
                   </Button>
                 </Link>
 
-              </CardContent>
-            </Card>
+              </div>
+            </div>
 
           </div>
         </>
       )}
-
-      {/* Floating Help Icon Button in Bottom Right Corner (Matching PNG) */}
-      <button
-        onClick={() => setShowHelpModal(true)}
-        className="fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full bg-amber-500 text-slate-950 font-black text-lg flex items-center justify-center shadow-2xl hover:scale-110 hover:bg-amber-400 transition-all cursor-pointer border-2 border-slate-900"
-        title="Help & System Guide"
-      >
-        ?
-      </button>
 
       {/* New Work Order Modal */}
       {showWorkOrderModal && (

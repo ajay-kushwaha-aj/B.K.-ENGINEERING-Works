@@ -78,7 +78,10 @@ export default function ResetPasswordPage() {
         <h2 className="mt-6 text-center text-3xl font-extrabold tracking-tight text-foreground">
           B.K. Engineering Works
         </h2>
-        <p className="mt-2 text-center text-sm text-muted-foreground">
+        <p className="mt-1 text-center text-xs font-bold uppercase tracking-wider text-amber-500">
+          INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION
+        </p>
+        <p className="mt-1 text-center text-sm text-muted-foreground">
           ERP & GST Invoicing Portal
         </p>
       </div>

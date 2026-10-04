@@ -184,6 +184,9 @@ export default function LoginPage() {
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-foreground whitespace-nowrap">
               B.K. Engineering Works
             </h1>
+            <p className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-amber-500">
+              INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION
+            </p>
             <p className="text-sm sm:text-base lg:text-lg text-muted-foreground font-medium max-w-md mx-auto">
               Enterprise Resource Planning & GST Invoicing Portal
             </p>

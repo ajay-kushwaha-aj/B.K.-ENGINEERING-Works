@@ -310,6 +310,7 @@ model Worker {
   salarySlips     SalarySlip[]
   attendance      Attendance[]
   laborDeployments LaborDeployment[]
+  experienceCertificates ExperienceCertificate[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 }
@@ -460,5 +461,28 @@ model SalarySlip {
   paymentDate     DateTime?
   paymentMode     PaymentMode?          // reuse existing enum: CASH/BANK_TRANSFER/UPI etc.
   generatedAt     DateTime @default(now())
+}
+
+model ExperienceCertificate {
+  id                   String    @id @default(cuid())
+  certificateNo        String    @unique      // e.g. BK-EXP-2026-0001
+  workerId             String?
+  worker               Worker?   @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  employeeName         String
+  fatherName           String?
+  employeeCode         String?
+  designation          String                 // Employee post
+  department           String?
+  joiningDate          DateTime
+  relievingDate        DateTime?              // null if currently working
+  isCurrentlyWorking   Boolean   @default(false)
+  workDuration         String?                // e.g. "2 Years 4 Months"
+  conductRemark        String?                // conduct/performance statement
+  issuedDate           DateTime  @default(now())
+  signatoryName        String    @default("Birendra Kumar Singh")
+  signatoryDesignation String    @default("Authorised Signatory")
+  notes                String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 }
 

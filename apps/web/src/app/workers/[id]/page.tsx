@@ -22,8 +22,9 @@ import {
   User as UserIcon,
   TrendingUp,
   X,
+  Award,
 } from "lucide-react";
-import { WorkerType, AttendanceType } from "shared";
+import { WorkerType, AttendanceType, formatEmployeeId } from "shared";
 
 const EmployeeAvatar = ({ className, size = 24 }: { className?: string; size?: number }) => (
   <svg viewBox="0 0 100 100" className={className} width={size} height={size} fill="currentColor">
@@ -278,20 +279,34 @@ export default function WorkerDetailPage() {
     <Navigation>
       <div className="space-y-6">
         {/* ── Header ─────────────────────────────────────────────── */}
-        <div className="flex items-center gap-4">
-          <Link href="/workers">
-            <Button variant="outline" size="sm" className="p-2 cursor-pointer">
-              <ArrowLeft size={18} />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/80 pb-4">
+          <div className="flex items-center gap-4">
+            <Link href="/workers">
+              <Button variant="outline" size="sm" className="p-2 cursor-pointer">
+                <ArrowLeft size={18} />
+              </Button>
+            </Link>
+            <div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                  Employee Profile: {worker.name}
+                </h1>
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold bg-primary/10 text-primary border border-primary/20">
+                  {worker.employeeCode || formatEmployeeId(worker.joiningDate, 1)}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Joined {new Date(worker.joiningDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
+              </p>
+            </div>
+          </div>
+
+          <Link href={`/certificates?workerId=${worker.id}`}>
+            <Button className="flex items-center gap-2 shadow-sm">
+              <Award size={17} />
+              Generate Experience Certificate
             </Button>
           </Link>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Employee Profile: {worker.name}
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Joined {new Date(worker.joiningDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}
-            </p>
-          </div>
         </div>
 
         {/* ── Profile + Banking ───────────────────────────────────── */}
@@ -306,7 +321,12 @@ export default function WorkerDetailPage() {
                 </div>
               )}
               <div>
-                <h2 className="text-xl font-bold text-foreground">{worker.name}</h2>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-xl font-bold text-foreground">{worker.name}</h2>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                    {worker.employeeCode || formatEmployeeId(worker.joiningDate, 1)}
+                  </span>
+                </div>
                 <p className="text-sm text-muted-foreground font-medium">{worker.designation} • {worker.department || "General"}</p>
                 <span className={`inline-flex px-2.5 py-1 mt-1 rounded-full text-xs font-extrabold border ${
                   worker.status === "ACTIVE" ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400"
@@ -348,26 +368,68 @@ export default function WorkerDetailPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-border shadow-sm">
-            <CardHeader className="bg-[#1E3A8A]/5 border-b border-border/60 pb-3">
-              <CardTitle className="text-sm font-bold uppercase tracking-wider text-[#1E3A8A] flex items-center gap-1.5">
-                <CreditCard size={16} /> Banking Accounts
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4 text-xs space-y-2.5">
-              {[
-                { label: "Bank Name", value: worker.bankName },
-                { label: "Account No.", value: worker.bankAccount },
-                { label: "IFSC Code", value: worker.ifsc },
-                { label: "UPI ID", value: worker.upiId },
-              ].map(({ label, value }) => (
-                <div key={label} className="flex justify-between pb-1.5 border-b border-border/40 last:border-0">
-                  <span className="text-muted-foreground">{label}:</span>
-                  <span className="font-semibold text-foreground font-mono">{value || "—"}</span>
+          <div className="space-y-6">
+            <Card className="border-border shadow-sm">
+              <CardHeader className="bg-[#1E3A8A]/5 border-b border-border/60 pb-3">
+                <CardTitle className="text-sm font-bold uppercase tracking-wider text-[#1E3A8A] flex items-center gap-1.5">
+                  <CreditCard size={16} /> Banking Accounts
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-4 text-xs space-y-2.5">
+                {[
+                  { label: "Bank Name", value: worker.bankName },
+                  { label: "Account No.", value: worker.bankAccount },
+                  { label: "IFSC Code", value: worker.ifsc },
+                  { label: "UPI ID", value: worker.upiId },
+                ].map(({ label, value }) => (
+                  <div key={label} className="flex justify-between pb-1.5 border-b border-border/40 last:border-0">
+                    <span className="text-muted-foreground">{label}:</span>
+                    <span className="font-semibold text-foreground font-mono">{value || "—"}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border shadow-sm bg-gradient-to-br from-primary/5 via-card to-card">
+              <CardHeader className="border-b border-border/60 pb-3 flex flex-row items-center justify-between">
+                <CardTitle className="text-sm font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                  <Award size={17} /> Experience Certificate
+                </CardTitle>
+                <span className="text-2xs font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300">
+                  Ready to Issue
+                </span>
+              </CardHeader>
+              <CardContent className="pt-4 text-xs space-y-3">
+                <div className="flex justify-between pb-1.5 border-b border-border/40">
+                  <span className="text-muted-foreground">Post / Role:</span>
+                  <span className="font-bold text-foreground">{worker.designation}</span>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
+                <div className="flex justify-between pb-1.5 border-b border-border/40">
+                  <span className="text-muted-foreground">Department:</span>
+                  <span className="font-semibold text-foreground">{worker.department || "Operations"}</span>
+                </div>
+                <div className="flex justify-between pb-1.5 border-b border-border/40">
+                  <span className="text-muted-foreground">Joining Date:</span>
+                  <span className="font-semibold text-foreground">
+                    {new Date(worker.joiningDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                  </span>
+                </div>
+                <div className="flex justify-between pb-1.5 border-b border-border/40">
+                  <span className="text-muted-foreground">Status:</span>
+                  <span className={`font-bold ${worker.status === "ACTIVE" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600"}`}>
+                    {worker.status === "ACTIVE" ? "Active (Till Date)" : worker.status}
+                  </span>
+                </div>
+
+                <Link href={`/certificates?workerId=${worker.id}`} className="block pt-1">
+                  <Button className="w-full flex items-center justify-center gap-2 text-xs shadow-sm">
+                    <Award size={15} />
+                    Auto-Generate Certificate for {worker.name}
+                  </Button>
+                </Link>
+              </CardContent>
+            </Card>
+          </div>
         </div>
 
         {/* ── Attendance Tracker ──────────────────────────────────── */}

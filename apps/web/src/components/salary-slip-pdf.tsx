@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Document, Page, Text, View, StyleSheet, Image, Font } from "@react-pdf/renderer";
-import { convertNumberToIndianWords } from "shared";
+import { convertNumberToIndianWords, formatEmployeeId } from "shared";
 
 // Register custom fonts (Inter) matching invoice PDF
 Font.register({
@@ -312,7 +312,7 @@ export const SalarySlipPdfDocument: React.FC<SalarySlipPdfProps> = ({ slip, comp
 
   const worker = slip.worker || {
     name: "Worker Name",
-    id: "EMP-001",
+    id: formatEmployeeId(new Date(), 1),
     designation: "Welder",
     department: "Fabrication",
     bankName: "",
@@ -355,7 +355,7 @@ export const SalarySlipPdfDocument: React.FC<SalarySlipPdfProps> = ({ slip, comp
             )}
             <View>
               <Text style={s.companyName}>{company.name}</Text>
-              <Text style={s.companySub}>Industrial Erection & Pipeline Fabrication</Text>
+              <Text style={s.companySub}>INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION</Text>
             </View>
           </View>
           <View style={[s.companyDetails, { width: "45%", alignItems: "flex-end" }]}>
@@ -379,7 +379,8 @@ export const SalarySlipPdfDocument: React.FC<SalarySlipPdfProps> = ({ slip, comp
           <View style={styles.metaLeft}>
             <Text style={styles.sectionTitle}>Employee Information</Text>
             <Text style={[styles.boldText, { fontSize: 10 }]}>{worker.name}</Text>
-            <Text style={{ marginTop: 2 }}>Designation: {worker.designation}</Text>
+            <Text style={{ marginTop: 2 }}>Employee ID: {(worker as any).employeeCode || (worker.id && worker.id.startsWith("BK-EMP-") ? worker.id : formatEmployeeId((worker as any).joiningDate, 1))}</Text>
+            <Text>Designation: {worker.designation}</Text>
             <Text>Department: {worker.department || "General"}</Text>
             <Text>Wage Period: {monthName} {slip.year}</Text>
           </View>

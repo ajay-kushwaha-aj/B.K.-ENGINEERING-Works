@@ -13,6 +13,7 @@ export default function RootPage() {
     if (!settings) {
       const companyDetails = {
         name: "B.K. ENGINEERING WORKS",
+        tagline: "INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION",
         gstin: "29LOWPS6575M1Z6",
         pan: "LOWPS6575M",
         address: "No.06/1, Indira Nagar, Koppa, Mandya, Karnataka-571425.",
@@ -47,10 +48,13 @@ export default function RootPage() {
       {/* Background radial highlight */}
       <div className="absolute inset-0 z-0 bg-[radial-gradient(#374151_1px,transparent_1px)] [background-size:24px_24px] opacity-20" />
       
-      <div className="z-10 text-center flex flex-col items-center gap-4">
+      <div className="z-10 text-center flex flex-col items-center gap-3">
         <Logo size={80} showText={false} className="animate-pulse" />
         <h1 className="text-2xl font-bold tracking-wider">B.K. Engineering Works</h1>
-        <p className="text-sm text-slate-400">Loading Billing System...</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
+          INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION
+        </p>
+        <p className="text-sm text-slate-400">Loading ERP System...</p>
         
         {/* Spinner */}
         <div className="mt-4">

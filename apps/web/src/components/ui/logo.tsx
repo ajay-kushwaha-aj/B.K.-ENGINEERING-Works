@@ -5,11 +5,13 @@ import * as React from "react";
 export interface LogoProps extends React.HTMLAttributes<HTMLDivElement> {
   size?: number;
   showText?: boolean;
+  showTagline?: boolean;
 }
 
 export const Logo: React.FC<LogoProps> = ({
-  size = 60,
+  size = 48,
   showText = true,
+  showTagline = false,
   className = "",
   ...props
 }) => {
@@ -17,12 +19,12 @@ export const Logo: React.FC<LogoProps> = ({
 
   return (
     <div
-      className={`flex items-center gap-4 select-none group transition-all duration-300 ${className}`}
+      className={`flex items-center gap-3.5 select-none group transition-all duration-200 ${className}`}
       {...props}
     >
-      {/* 60x60 Clean White Circular Logo Container with Subtle Border */}
+      {/* Prominent Circular Logo Container */}
       <div
-        className="relative flex items-center justify-center flex-shrink-0 rounded-full bg-white border border-slate-200/90 shadow-sm p-1 transition-transform duration-300 group-hover:scale-105"
+        className="relative flex items-center justify-center flex-shrink-0 rounded-full bg-white border border-border shadow-xs p-1 transition-transform duration-200 group-hover:scale-105"
         style={{ width: size, height: size }}
       >
         {!imgError ? (
@@ -51,17 +53,20 @@ export const Logo: React.FC<LogoProps> = ({
         )}
       </div>
 
-      {/* Two Line Official Company Typography */}
+      {/* Bold, Elegant Company Typography */}
       {showText && (
-        <div className="flex flex-col justify-center leading-none transition-opacity duration-300">
-          {/* Line 1: B.K. ENGINEERING (Bold 700, 22px, White) */}
-          <span className="text-[20px] lg:text-[22px] font-bold text-white tracking-tight uppercase leading-none font-sans font-[700] whitespace-nowrap">
+        <div className="flex flex-col justify-center leading-none min-w-0">
+          <span className="text-[13px] sm:text-[16px] font-black text-foreground tracking-tight uppercase leading-tight font-sans truncate">
             B.K. ENGINEERING
           </span>
-          {/* Line 2: WORKS (Medium 500, 14px, 4px Letter Spacing, #94A3B8) */}
-          <span className="text-[14px] font-medium text-[#94A3B8] uppercase tracking-[4px] leading-none font-[500] mt-1.5 whitespace-nowrap">
+          <span className="text-[10px] sm:text-[11px] font-bold text-amber-600 dark:text-amber-400 tracking-[2px] sm:tracking-[3px] uppercase mt-0.5 leading-tight">
             WORKS
           </span>
+          {showTagline && (
+            <span className="text-[9px] font-medium text-muted-foreground tracking-wider uppercase mt-1 leading-tight">
+              INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION
+            </span>
+          )}
         </div>
       )}
     </div>

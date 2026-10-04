@@ -112,6 +112,7 @@ export default function SettingsPage() {
     resolver: zodResolver(CompanySchema),
     defaultValues: {
       name: "",
+      tagline: "INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION",
       gstin: "",
       pan: "",
       address: "",
@@ -318,9 +319,24 @@ export default function SettingsPage() {
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-secondary" /> Company Tagline
+                        </label>
+                        <Input placeholder="INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION" disabled={!isEditable} {...register("tagline")} className="text-xs font-semibold focus:border-secondary focus:ring-secondary/20 transition-all duration-300 disabled:opacity-85 disabled:bg-muted/40" />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider flex items-center gap-1.5">
                           <FileText className="w-3.5 h-3.5 text-secondary" /> GSTIN (Tax ID)
                         </label>
                         <Input placeholder="29XXXXX0000X0Z0" disabled={!isEditable} {...register("gstin")} className="text-xs font-mono uppercase font-semibold focus:border-secondary focus:ring-secondary/20 transition-all duration-300 disabled:opacity-85 disabled:bg-muted/40" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider flex items-center gap-1.5">
+                          <CreditCard className="w-3.5 h-3.5 text-secondary" /> PAN Number
+                        </label>
+                        <Input placeholder="ABCDE1234F" disabled={!isEditable} {...register("pan")} className="text-xs font-mono uppercase font-semibold focus:border-secondary focus:ring-secondary/20 transition-all duration-300 disabled:opacity-85 disabled:bg-muted/40" />
                       </div>
                     </div>
 

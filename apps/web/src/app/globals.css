@@ -3,12 +3,12 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-primary: #4B5563;
-  --color-secondary: #D4AF37;
-  --color-tertiary: #1E3A8A;
-  --color-success: #16A34A;
-  --color-warning: #D97706;
-  --color-danger: #DC2626;
+  --color-primary: #1E3A8A;
+  --color-secondary: #F59E0B;
+  --color-tertiary: #0F172A;
+  --color-success: #10B981;
+  --color-warning: #F59E0B;
+  --color-danger: #EF4444;
 
   --color-border: var(--border);
   --color-input: var(--input);
@@ -44,42 +44,56 @@
   --popover-foreground: #0f172a;
   
   --muted: #f1f5f9;
-  --muted-foreground: #475569;
+  --muted-foreground: #64748b;
   
-  --accent: #e2e8f0;
+  --accent: #f1f5f9;
   --accent-foreground: #0f172a;
   
-  --border: #cbd5e1;
-  --input: #cbd5e1;
-  --ring: #4b5563;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #1E3A8A;
   
-  --radius: 12px;
+  --radius: 10px;
 }
 
 .dark {
-  --background: #0f1115;
+  --background: #090d16;
   --foreground: #f8fafc;
   
-  --card: #1a1d23;
+  --card: #0f172a;
   --card-foreground: #f8fafc;
   
-  --popover: #1a1d23;
+  --popover: #0f172a;
   --popover-foreground: #f8fafc;
   
-  --muted: #1f2937;
-  --muted-foreground: #9ca3af;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
   
-  --accent: #374151;
+  --accent: #1e293b;
   --accent-foreground: #f8fafc;
   
-  --border: #374151;
-  --input: #374151;
-  --ring: #9ca3af;
+  --border: #1e293b;
+  --input: #1e293b;
+  --ring: #3b82f6;
 }
 
 body {
   background-color: var(--background);
   color: var(--foreground);
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Mobile smooth scrolling & custom scrollbars */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 9999px;
 }
 
 /* Ensure inputs, select boxes, and textareas adapt cleanly in both themes */

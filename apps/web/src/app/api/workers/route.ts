@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { WorkerSchema } from "shared";
+import { WorkerSchema, formatEmployeeId } from "shared";
 
 export async function GET(request: Request) {
   try {
@@ -9,8 +9,6 @@ export async function GET(request: Request) {
     const status = searchParams.get("status") || "";
     const department = searchParams.get("department") || "";
     const designation = searchParams.get("designation") || "";
-
-    
 
     const where: any = {};
     if (search) {
@@ -35,7 +33,19 @@ export async function GET(request: Request) {
       orderBy: { name: "asc" },
     });
 
-    return NextResponse.json(workers);
+    // Establish stable sequential numbers based on registration createdAt
+    const allWorkers = await prisma.worker.findMany({
+      select: { id: true },
+      orderBy: { createdAt: "asc" },
+    });
+    const idToSeq = new Map(allWorkers.map((w, idx) => [w.id, idx + 1]));
+
+    const workersWithEmployeeCode = workers.map((w) => ({
+      ...w,
+      employeeCode: formatEmployeeId(w.joiningDate, idToSeq.get(w.id) || 1),
+    }));
+
+    return NextResponse.json(workersWithEmployeeCode);
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

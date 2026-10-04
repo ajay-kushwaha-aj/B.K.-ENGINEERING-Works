@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { WorkerSchema } from "shared";
+import { WorkerSchema, formatEmployeeId } from "shared";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-
-    
 
     const worker = await prisma.worker.findUnique({
       where: { id },
@@ -16,7 +14,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Worker not found" }, { status: 404 });
     }
 
-    return NextResponse.json(worker);
+    const countBefore = await prisma.worker.count({
+      where: {
+        createdAt: { lte: worker.createdAt },
+      },
+    });
+
+    const employeeCode = formatEmployeeId(worker.joiningDate, countBefore || 1);
+
+    return NextResponse.json({
+      ...worker,
+      employeeCode,
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

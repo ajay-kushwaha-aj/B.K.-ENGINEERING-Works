@@ -388,7 +388,7 @@ export const InvoicePdfDocument: React.FC<InvoicePdfProps> = ({ invoice: rawInvo
             )}
             <View>
               <Text style={s.companyName}>{company.name}</Text>
-              <Text style={s.companySub}>Industrial Erection & Pipeline Fabrication</Text>
+              <Text style={s.companySub}>INDUSTRIAL ERECTION, PIPING & STRUCTURAL FABRICATION</Text>
             </View>
           </View>
           <View style={[s.companyDetails, { width: "45%", alignItems: "flex-end" }]}>

@@ -186,16 +186,16 @@ export default function InvoicesPage() {
               Generate sequential billing documents, track payments, download GST-compliant PDFs, and share via WhatsApp.
             </p>
           </div>
-          <Link href="/invoices/create" className="self-start sm:self-auto">
-            <Button className="flex items-center gap-2">
-              <Plus size={18} />
-              Create Invoice
+          <Link href="/invoices/create" className="w-full sm:w-auto">
+            <Button className="w-full sm:w-auto flex items-center justify-center gap-2">
+              <Plus size={18} className="shrink-0" />
+              <span>Create Invoice</span>
             </Button>
           </Link>
         </div>
 
         {/* Filters and Search Bar */}
-        <div className="flex flex-col md:flex-row gap-4">
+        <div className="flex flex-col md:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" size={18} />
             <input
@@ -203,7 +203,7 @@ export default function InvoicesPage() {
               placeholder="Search by invoice number or customer..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-11 w-full pl-10 pr-4 rounded-xl border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all"
+              className="h-11 w-full pl-10 pr-4 rounded-xl border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all text-sm"
             />
           </div>
 
@@ -211,7 +211,7 @@ export default function InvoicesPage() {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-11 rounded-lg border border-border bg-card text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary cursor-pointer min-w-[150px]"
+              className="h-11 rounded-lg border border-border bg-card text-foreground px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary cursor-pointer w-full sm:w-auto min-w-[150px]"
             >
               <option value="">All Statuses</option>
               <option value="DRAFT">DRAFT</option>

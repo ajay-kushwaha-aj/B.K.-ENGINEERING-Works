@@ -9,6 +9,7 @@ export const PIN_CODE_REGEX = /^[0-9]{6}$/;
 export const CompanySchema = z.object({
   id: z.string().optional(),
   name: z.string().min(1, "Company name is required"),
+  tagline: z.string().nullable().optional(),
   gstin: z.string().regex(GSTIN_REGEX, "Invalid GSTIN format").or(z.literal("")).nullable().optional(),
   pan: z.string().regex(PAN_REGEX, "Invalid PAN format").or(z.literal("")).nullable().optional(),
   address: z.string().nullable().optional(),
@@ -180,8 +181,28 @@ export const PurchaseSchema = z.object({
 
 export type PurchaseType = z.infer<typeof PurchaseSchema>;
 
+/**
+ * Formats employee ID in the required standard: BK-EMP-YY001, BK-EMP-YY002, etc.
+ * YY = Last 2 digits of year, 001 = 3-digit serial number
+ */
+export function formatEmployeeId(joiningDate?: string | Date | number | null, seqNumber: number = 1): string {
+  let yearNum = new Date().getFullYear();
+  if (typeof joiningDate === "number" && joiningDate >= 1900 && joiningDate <= 2100) {
+    yearNum = joiningDate;
+  } else if (joiningDate) {
+    const d = new Date(joiningDate);
+    if (!isNaN(d.getFullYear())) {
+      yearNum = d.getFullYear();
+    }
+  }
+  const yy = String(yearNum).slice(-2);
+  const seq = String(Math.max(1, seqNumber)).padStart(3, "0");
+  return `BK-EMP-${yy}${seq}`;
+}
+
 export const WorkerSchema = z.object({
   id: z.string().optional(),
+  employeeCode: z.string().optional(),
   name: z.string().min(1, "Name is required"),
   fatherName: z.string().nullable().optional(),
   designation: z.string().min(1, "Designation is required"),
@@ -239,6 +260,31 @@ export const SalarySlipSchema = z.object({
 });
 
 export type SalarySlipType = z.infer<typeof SalarySlipSchema>;
+
+export const ExperienceCertificateSchema = z.object({
+  id: z.string().optional(),
+  certificateNo: z.string().optional(),
+  workerId: z.string().nullable().optional(),
+  employeeName: z.string().min(1, "Employee name is required"),
+  fatherName: z.string().nullable().optional(),
+  employeeCode: z.string().nullable().optional(),
+  designation: z.string().min(1, "Designation / Employee post is required"),
+  department: z.string().nullable().optional(),
+  joiningDate: z.union([z.date(), z.string()]),
+  relievingDate: z.union([z.date(), z.string()]).nullable().optional(),
+  isCurrentlyWorking: z.boolean().default(false),
+  workDuration: z.string().nullable().optional(),
+  conductRemark: z.string().nullable().optional(),
+  issuedDate: z.union([z.date(), z.string()]).optional(),
+  signatoryName: z.string().default("Birendra Kumar Singh"),
+  signatoryDesignation: z.string().default("Authorised Signatory"),
+  notes: z.string().nullable().optional(),
+  createdAt: z.union([z.date(), z.string()]).optional(),
+  updatedAt: z.union([z.date(), z.string()]).optional(),
+});
+
+export type ExperienceCertificateType = z.infer<typeof ExperienceCertificateSchema>;
+
 
 export const UserRoleSchema = z.enum(["ADMIN", "SITE_MANAGER"]);
 export type UserRoleType = z.infer<typeof UserRoleSchema>;

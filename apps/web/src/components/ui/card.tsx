@@ -7,8 +7,8 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 export const Card = React.forwardRef<HTMLDivElement, CardProps>(
   ({ className = "", isGlass = false, children, ...props }, ref) => {
     const cardClass = isGlass
-      ? `glass rounded-2xl shadow-md p-6 ${className}`
-      : `bg-card text-card-foreground rounded-2xl border border-border shadow-sm p-6 ${className}`;
+      ? `glass rounded-xl shadow-xs p-4 sm:p-6 ${className}`
+      : `bg-card text-card-foreground rounded-xl border border-border/80 shadow-2xs p-4 sm:p-6 transition-all duration-200 ${className}`;
 
     return (
       <div ref={ref} className={cardClass} {...props}>

@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { WorkerSchema, WorkerType } from "shared";
+import { WorkerSchema, WorkerType, formatEmployeeId } from "shared";
 import { Navigation } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -23,7 +23,8 @@ import {
   Eye,
   CreditCard,
   FileCheck2,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Award
 } from "lucide-react";
 
 const EmployeeAvatar = ({ className, size = 24 }: { className?: string; size?: number }) => (
@@ -207,10 +208,18 @@ export default function WorkersPage() {
               Manage employee profiles, designations, salary parameters, and banking information.
             </p>
           </div>
-          <Button onClick={openAddModal} className="flex items-center gap-2 self-start sm:self-auto">
-            <Plus size={18} />
-            Add Employee
-          </Button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <Link href="/certificates" className="w-full sm:w-auto">
+              <Button variant="outline" className="w-full sm:w-auto flex items-center justify-center gap-2">
+                <Award size={17} />
+                <span>Experience Certificates</span>
+              </Button>
+            </Link>
+            <Button onClick={openAddModal} className="w-full sm:w-auto flex items-center justify-center gap-2">
+              <Plus size={18} />
+              <span>Add Employee</span>
+            </Button>
+          </div>
         </div>
 
         {/* Filter Toolbar */}
@@ -289,7 +298,7 @@ export default function WorkersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-card">
-                  {workers.map((worker) => (
+                  {workers.map((worker, index) => (
                     <tr key={worker.id} className="hover:bg-muted/30 transition-colors">
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-3">
@@ -305,7 +314,12 @@ export default function WorkersPage() {
                             </div>
                           )}
                           <div>
-                            <div className="font-semibold text-foreground">{worker.name}</div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-semibold text-foreground">{worker.name}</span>
+                              <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                                {worker.employeeCode || formatEmployeeId(worker.joiningDate, index + 1)}
+                              </span>
+                            </div>
                             <a href={`tel:${worker.phone}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 mt-1.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20 dark:hover:bg-emerald-500/20 transition-colors text-xs font-bold w-max cursor-pointer shadow-sm">
                               <Phone size={12} />
                               Call {worker.phone}
@@ -341,6 +355,14 @@ export default function WorkersPage() {
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
                         <div className="flex items-center justify-end gap-1.5">
                           <Link
+                            href={`/certificates?workerId=${worker.id}`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 transition-all text-xs font-semibold cursor-pointer shadow-2xs mr-1"
+                            title="Auto-Generate Experience Certificate"
+                          >
+                            <Award size={13} />
+                            <span>Certificate</span>
+                          </Link>
+                          <Link
                             href={`/workers/${worker.id}`}
                             className="p-2 text-slate-500 hover:text-secondary rounded-lg hover:bg-muted transition-colors cursor-pointer"
                             title="View Profile & Attendance"
@@ -364,7 +386,7 @@ export default function WorkersPage() {
 
             {/* Mobile Cards View */}
             <div className="grid grid-cols-1 gap-4 md:hidden">
-              {workers.map((worker) => (
+              {workers.map((worker, index) => (
                 <Card key={worker.id}>
                   <CardHeader className="flex flex-row items-center justify-between pb-2 mb-0">
                     <div className="flex items-center gap-3">
@@ -380,7 +402,12 @@ export default function WorkersPage() {
                         </div>
                       )}
                       <div>
-                        <h3 className="font-bold text-foreground text-lg leading-snug">{worker.name}</h3>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-bold text-foreground text-lg leading-snug">{worker.name}</h3>
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">
+                            {worker.employeeCode || formatEmployeeId(worker.joiningDate, index + 1)}
+                          </span>
+                        </div>
                         <p className="text-xs text-muted-foreground mt-0.5">{worker.designation} • {worker.department || "General"}</p>
                       </div>
                     </div>
@@ -411,14 +438,22 @@ export default function WorkersPage() {
                       <span className="text-muted-foreground flex items-center gap-1.5"><CreditCard size={14} /> Basic Pay</span>
                       <span className="font-bold text-foreground">₹{Number(worker.basicSalary).toLocaleString("en-IN")} ({worker.salaryType})</span>
                     </div>
-                    <div className="flex justify-end gap-2 pt-2">
-                      <Link href={`/workers/${worker.id}`}>
-                        <Button size="sm" variant="outline" className="flex items-center gap-1.5">
-                          <Eye size={14} /> View
+                    <div className="grid grid-cols-3 gap-2 pt-2 border-t border-border/60">
+                      <Link href={`/certificates?workerId=${worker.id}`} className="w-full">
+                        <Button size="sm" variant="outline" className="w-full flex items-center justify-center gap-1 text-[11px] px-1 text-primary border-primary/30">
+                          <Award size={13} className="shrink-0" />
+                          <span className="truncate">Cert</span>
                         </Button>
                       </Link>
-                      <Button size="sm" variant="outline" onClick={() => openEditModal(worker)} className="flex items-center gap-1.5">
-                        <Edit2 size={14} /> Edit
+                      <Link href={`/workers/${worker.id}`} className="w-full">
+                        <Button size="sm" variant="outline" className="w-full flex items-center justify-center gap-1 text-[11px] px-1">
+                          <Eye size={13} className="shrink-0" />
+                          <span className="truncate">View</span>
+                        </Button>
+                      </Link>
+                      <Button size="sm" variant="outline" onClick={() => openEditModal(worker)} className="w-full flex items-center justify-center gap-1 text-[11px] px-1">
+                        <Edit2 size={13} className="shrink-0" />
+                        <span className="truncate">Edit</span>
                       </Button>
                     </div>
                   </CardContent>
