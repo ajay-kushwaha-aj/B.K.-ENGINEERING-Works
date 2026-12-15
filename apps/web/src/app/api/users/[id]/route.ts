@@ -26,7 +26,7 @@ export async function PUT(
 
     const { id } = await params;
     const json = await request.json();
-    const { name, phone, role, status } = json;
+    const { name, phone, role, status, password } = json;
 
     
 
@@ -36,14 +36,17 @@ export async function PUT(
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    // Update Supabase Auth if status changes and client is active
-    if (supabaseAdmin && status !== undefined) {
-      if (status === "INACTIVE") {
-        // Deactivate in Supabase (ban login)
-        await supabaseAdmin.auth.admin.updateUserById(id, { ban_duration: "876000h" }); // Ban for 100 years
-      } else {
-        // Reactivate in Supabase (unban)
-        await supabaseAdmin.auth.admin.updateUserById(id, { ban_duration: "none" });
+    // Update Supabase Auth if status or password changes and client is active
+    if (supabaseAdmin) {
+      const authUpdates: { ban_duration?: string; password?: string } = {};
+      if (status !== undefined) {
+        authUpdates.ban_duration = status === "INACTIVE" ? "876000h" : "none";
+      }
+      if (password && String(password).length >= 6) {
+        authUpdates.password = String(password);
+      }
+      if (Object.keys(authUpdates).length > 0) {
+        await supabaseAdmin.auth.admin.updateUserById(id, authUpdates);
       }
     }
 

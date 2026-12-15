@@ -52,37 +52,51 @@ export async function POST(request: Request) {
     }
 
     const json = await request.json();
-    const { email, name, phone, role } = json;
+    const { email, name, phone, role, password } = json;
 
     if (!email || !name) {
       return NextResponse.json({ error: "Email and Name are required" }, { status: 400 });
     }
 
+    const normalizedEmail = String(email).trim().toLowerCase();
     const targetRole = role === "ADMIN" ? "ADMIN" : "SITE_MANAGER";
 
-    
-
     // Check duplicate in DB
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (existing) {
       return NextResponse.json({ error: "User already exists with this email" }, { status: 400 });
     }
 
     let supabaseId = `usr_${Date.now()}`;
 
-    // Invite user via Supabase Auth if config is present
+    // Create directly with password (confirmed) if password provided, otherwise invite via email
     if (supabaseAdmin) {
-      const { data, error } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-        data: { name, phone },
-        redirectTo: `${new URL(request.url).origin}/login`
-      });
+      if (password && String(password).length >= 6) {
+        const { data, error } = await supabaseAdmin.auth.admin.createUser({
+          email: normalizedEmail,
+          password: String(password),
+          email_confirm: true,
+          user_metadata: { name, phone },
+        });
+        if (error) {
+          return NextResponse.json({ error: `Supabase user creation failed: ${error.message}` }, { status: 400 });
+        }
+        if (data.user) {
+          supabaseId = data.user.id;
+        }
+      } else {
+        const { data, error } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalizedEmail, {
+          data: { name, phone },
+          redirectTo: `${new URL(request.url).origin}/login`
+        });
 
-      if (error) {
-        return NextResponse.json({ error: `Supabase invite failed: ${error.message}` }, { status: 400 });
-      }
+        if (error) {
+          return NextResponse.json({ error: `Supabase invite failed: ${error.message}` }, { status: 400 });
+        }
 
-      if (data.user) {
-        supabaseId = data.user.id;
+        if (data.user) {
+          supabaseId = data.user.id;
+        }
       }
     }
 
@@ -90,7 +104,7 @@ export async function POST(request: Request) {
     const newUser = await prisma.user.create({
       data: {
         id: supabaseId,
-        email,
+        email: normalizedEmail,
         name,
         phone: phone || null,
         role: targetRole,

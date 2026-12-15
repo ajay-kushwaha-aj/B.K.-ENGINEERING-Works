@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/config/app_config.dart';
-import '../../core/network/api_client.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import 'auth_provider.dart';
 
@@ -17,6 +18,41 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _obscurePassword = true;
+  bool _rememberPassword = false;
+
+  static const _kRememberKey = 'bk_remember_password';
+  static const _kSavedEmailKey = 'bk_saved_email';
+  static const _kSavedPasswordKey = 'bk_saved_password';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedCredentials();
+  }
+
+  Future<void> _loadSavedCredentials() async {
+    final prefs = await SharedPreferences.getInstance();
+    final remember = prefs.getBool(_kRememberKey) ?? false;
+    if (!remember || !mounted) return;
+    setState(() {
+      _rememberPassword = true;
+      _emailCtrl.text = prefs.getString(_kSavedEmailKey) ?? '';
+      _passwordCtrl.text = prefs.getString(_kSavedPasswordKey) ?? '';
+    });
+  }
+
+  Future<void> _persistCredentials() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (_rememberPassword) {
+      await prefs.setBool(_kRememberKey, true);
+      await prefs.setString(_kSavedEmailKey, _emailCtrl.text.trim());
+      await prefs.setString(_kSavedPasswordKey, _passwordCtrl.text);
+    } else {
+      await prefs.setBool(_kRememberKey, false);
+      await prefs.remove(_kSavedEmailKey);
+      await prefs.remove(_kSavedPasswordKey);
+    }
+  }
 
   @override
   void dispose() {
@@ -27,51 +63,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    await _persistCredentials();
     await ref.read(authProvider.notifier).signIn(_emailCtrl.text, _passwordCtrl.text);
   }
 
-  void _showServerSettings() {
-    final currentUrl = ref.read(apiBaseUrlProvider);
-    final urlCtrl = TextEditingController(text: currentUrl);
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('ERP Server URL', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            Text(
-              'Use http://10.0.2.2:3000 for Android Emulator, or your PC LAN IP / production URL for physical devices.',
-              style: Theme.of(ctx).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: urlCtrl,
-              decoration: const InputDecoration(
-                labelText: 'API Base URL',
-                hintText: 'http://10.0.2.2:3000',
-              ),
-              keyboardType: TextInputType.url,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () async {
-                await ref.read(apiBaseUrlProvider.notifier).setUrl(urlCtrl.text);
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('Save Server URL'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showForgotPassword() {
+  void _showForgotPassword(AppStrings s) {
     final resetCtrl = TextEditingController(text: _emailCtrl.text);
     showModalBottomSheet(
       context: context,
@@ -82,16 +78,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Reset Password', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+            Text(s.resetPassword, style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
-            Text(
-              'Enter your registered email to receive a password recovery link.',
-              style: Theme.of(ctx).textTheme.bodySmall,
-            ),
+            Text(s.resetPasswordSub, style: Theme.of(ctx).textTheme.bodySmall),
             const SizedBox(height: 14),
             TextField(
               controller: resetCtrl,
-              decoration: const InputDecoration(labelText: 'Email Address'),
+              decoration: InputDecoration(labelText: s.emailLabel),
               keyboardType: TextInputType.emailAddress,
             ),
             const SizedBox(height: 16),
@@ -107,7 +100,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                 );
               },
-              child: const Text('Send Reset Link'),
+              child: Text(s.sendResetLink),
             ),
           ],
         ),
@@ -118,6 +111,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+    final s = AppStrings(ref.watch(localeProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
 
@@ -126,10 +120,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         backgroundColor: Colors.transparent,
         shape: const Border(),
         actions: [
-          IconButton(
-            onPressed: _showServerSettings,
-            icon: const Icon(Icons.dns_outlined, size: 20),
-            tooltip: 'Server URL',
+          TextButton.icon(
+            onPressed: () => ref.read(localeProvider.notifier).toggle(),
+            icon: const Icon(Icons.translate, size: 18),
+            label: Text(s.isHi ? 'EN' : 'हिन्दी', style: const TextStyle(fontWeight: FontWeight.w700)),
           ),
           IconButton(
             onPressed: () => ref.read(themeModeProvider.notifier).toggle(),
@@ -148,27 +142,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(
-                    child: Container(
-                      width: 76,
-                      height: 76,
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-                        ),
-                      ),
-                      child: ClipOval(
-                        child: Image.asset(
-                          'assets/logo.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Icon(
-                            Icons.engineering,
-                            size: 36,
-                            color: AppColors.primaryLight,
-                          ),
-                        ),
+                    child: Image.asset(
+                      'assets/logo.png',
+                      width: 132,
+                      height: 132,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.engineering,
+                        size: 64,
+                        color: AppColors.primaryLight,
                       ),
                     ),
                   ),
@@ -200,14 +182,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text(
-                              'Sign in to Mobile ERP',
+                              s.signInTitle,
                               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.w600,
                                   ),
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Synced in real-time with B.K. Engineering Web Portal',
+                              s.signInSub,
                               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: muted),
                             ),
                             const SizedBox(height: 18),
@@ -234,13 +216,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               controller: _emailCtrl,
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
-                              decoration: const InputDecoration(
-                                labelText: 'Email Address',
-                                hintText: 'owner@bkengineering.com',
-                                prefixIcon: Icon(Icons.email_outlined, size: 19),
+                              decoration: InputDecoration(
+                                labelText: s.emailLabel,
+                                hintText: s.enterEmail,
+                                prefixIcon: const Icon(Icons.email_outlined, size: 19),
                               ),
                               validator: (v) {
-                                if (v == null || !v.contains('@')) return 'Enter a valid email';
+                                if (v == null || !v.contains('@')) return s.enterValidEmail;
                                 return null;
                               },
                             ),
@@ -251,7 +233,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               textInputAction: TextInputAction.done,
                               onFieldSubmitted: (_) => _submit(),
                               decoration: InputDecoration(
-                                labelText: 'Password',
+                                labelText: s.passwordLabel,
+                                hintText: s.enterPassword,
                                 prefixIcon: const Icon(Icons.lock_outline, size: 19),
                                 suffixIcon: IconButton(
                                   icon: Icon(
@@ -262,16 +245,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                               ),
                               validator: (v) {
-                                if (v == null || v.length < 6) return 'Minimum 6 characters required';
+                                if (v == null || v.length < 6) return s.minPassword;
                                 return null;
                               },
                             ),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: _showForgotPassword,
-                                child: const Text('Forgot password?', style: TextStyle(fontSize: 12)),
-                              ),
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: InkWell(
+                                    onTap: () => setState(() => _rememberPassword = !_rememberPassword),
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox(
+                                          width: 28,
+                                          height: 28,
+                                          child: Checkbox(
+                                            value: _rememberPassword,
+                                            onChanged: (v) => setState(() => _rememberPassword = v ?? false),
+                                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            s.rememberPassword,
+                                            style: const TextStyle(fontSize: 12),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => _showForgotPassword(s),
+                                  child: Text(s.forgotPassword, style: const TextStyle(fontSize: 12)),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 6),
                             FilledButton(
@@ -282,7 +296,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       height: 20,
                                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                     )
-                                  : const Text('Sign In'),
+                                  : Text(s.signIn),
                             ),
                           ],
                         ),

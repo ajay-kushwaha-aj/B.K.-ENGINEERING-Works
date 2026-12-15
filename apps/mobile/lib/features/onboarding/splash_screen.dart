@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../core/config/app_config.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
 
@@ -79,6 +79,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
+    final s = AppStrings(ref.watch(localeProvider));
+    final screenSize = MediaQuery.sizeOf(context);
+    final logoSize = (screenSize.width * 0.70).clamp(220.0, screenSize.height * 0.38);
 
     return Scaffold(
       body: SafeArea(
@@ -86,7 +89,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
           opacity: _introFade,
           child: Center(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+              padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -97,35 +100,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                       scale: _introScale,
                       child: ScaleTransition(
                         scale: _shrinkScale,
-                        child: Container(
-                          width: 184,
-                          height: 184,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
-                              width: 2,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.08),
-                                blurRadius: 28,
-                                offset: const Offset(0, 12),
-                              ),
-                            ],
-                          ),
-                          child: ClipOval(
-                            child: Image.asset(
-                              'assets/logo.png',
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => const Icon(
-                                Icons.engineering,
-                                size: 72,
-                                color: AppColors.primaryLight,
-                              ),
-                            ),
+                        child: Image.asset(
+                          'assets/logo.png',
+                          width: logoSize,
+                          height: logoSize,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.engineering,
+                            size: 120,
+                            color: AppColors.primaryLight,
                           ),
                         ),
                       ),
@@ -137,7 +120,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                     child: Column(
                       children: [
                         Text(
-                          AppConfig.companyName,
+                          s.appTitle,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
@@ -146,7 +129,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          AppConfig.companyTagline,
+                          s.tagline,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: AppColors.amber,
@@ -171,7 +154,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Loading B.K. Engineering ERP...',
+                          s.loadingErp,
                           style: Theme.of(context).textTheme.labelSmall?.copyWith(color: muted),
                         ),
                       ],

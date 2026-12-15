@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -55,7 +56,7 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
     }
   }
 
-  void _showAddWorkerSheet() {
+  void _showAddWorkerSheet(AppStrings s) {
     final nameCtrl = TextEditingController();
     final desigCtrl = TextEditingController(text: 'Welder');
     final phoneCtrl = TextEditingController();
@@ -73,16 +74,16 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Add Employee', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+                Text(s.addEmployee, style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 14),
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Name')),
+                TextField(controller: nameCtrl, decoration: InputDecoration(labelText: s.fullName)),
                 const SizedBox(height: 10),
-                TextField(controller: desigCtrl, decoration: const InputDecoration(labelText: 'Designation (e.g. Welder, Fitter)')),
+                TextField(controller: desigCtrl, decoration: InputDecoration(labelText: s.designation)),
                 const SizedBox(height: 10),
                 TextField(
                   controller: phoneCtrl,
                   keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Phone Number'),
+                  decoration: InputDecoration(labelText: s.phone),
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -90,7 +91,7 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         initialValue: salaryType,
-                        decoration: const InputDecoration(labelText: 'Salary Type'),
+                        decoration: InputDecoration(labelText: s.salaryType),
                         items: const [
                           DropdownMenuItem(value: 'DAILY', child: Text('DAILY')),
                           DropdownMenuItem(value: 'MONTHLY', child: Text('MONTHLY')),
@@ -104,7 +105,7 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
                       child: TextField(
                         controller: wageCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Basic Wage (₹)'),
+                        decoration: InputDecoration(labelText: s.basicWage),
                       ),
                     ),
                   ],
@@ -132,7 +133,7 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
                       }
                     }
                   },
-                  child: const Text('Save Employee'),
+                  child: Text(s.saveEmployee),
                 ),
               ],
             ),
@@ -172,6 +173,7 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isAdmin = ref.watch(authProvider).user?.isAdmin ?? true;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
@@ -184,12 +186,12 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
     }).toList();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Employees Directory')),
+      appBar: AppBar(title: Text(s.employeesDirectory)),
       floatingActionButton: isAdmin
           ? FloatingActionButton.extended(
-              onPressed: _showAddWorkerSheet,
+              onPressed: () => _showAddWorkerSheet(s),
               icon: const Icon(Icons.person_add_outlined),
-              label: const Text('Add Worker'),
+              label: Text(s.addWorker),
             )
           : null,
       body: Column(
@@ -198,10 +200,10 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
             padding: const EdgeInsets.all(16),
             child: TextField(
               onChanged: (v) => setState(() => _search = v),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 isDense: true,
-                hintText: 'Search employees...',
-                prefixIcon: Icon(Icons.search, size: 18),
+                hintText: s.searchEmployees,
+                prefixIcon: const Icon(Icons.search, size: 18),
               ),
             ),
           ),

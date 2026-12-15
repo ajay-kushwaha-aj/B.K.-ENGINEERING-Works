@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -209,6 +210,13 @@ class ApiClient {
         return await _sb.from('Customer').select('*').order('name');
       }
 
+      if (path == '/api/users') {
+        return await _sb
+            .from('User')
+            .select('*, siteAccess:SiteAccess(*, contract:Contract(*), site:Site(*))')
+            .order('createdAt', ascending: false);
+      }
+
       if (path == '/api/invoices') {
         return await _sb
             .from('Invoice')
@@ -229,6 +237,86 @@ class ApiClient {
     try {
       final body = Map<String, dynamic>.from((data as Map?) ?? {});
       final nowIso = DateTime.now().toIso8601String();
+
+      if (path == '/api/users') {
+        final email = (body['email'] ?? '').toString().trim().toLowerCase();
+        final name = (body['name'] ?? '').toString().trim();
+        final password = (body['password'] ?? '').toString();
+        final phone = body['phone']?.toString().trim();
+        final role = body['role']?.toString() == 'ADMIN' ? 'ADMIN' : 'SITE_MANAGER';
+        final createdById = body['createdById']?.toString();
+
+        if (email.isEmpty || !email.contains('@')) {
+          throw ApiException('Valid email is required');
+        }
+        if (name.isEmpty) {
+          throw ApiException('Name is required');
+        }
+        if (password.length < 6) {
+          throw ApiException('Password must be at least 6 characters');
+        }
+
+        final existing = await _sb.from('User').select('id').ilike('email', email).maybeSingle();
+        if (existing != null) {
+          throw ApiException('User already exists with this email');
+        }
+
+        String userId = _newId();
+        bool confirmationRequired = false;
+        try {
+          final dio = Dio(BaseOptions(
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 15),
+          ));
+          final res = await dio.post(
+            '${AppConfig.supabaseUrl}/auth/v1/signup',
+            options: Options(headers: {
+              'apikey': AppConfig.supabaseAnonKey,
+              'Content-Type': 'application/json',
+            }),
+            data: {
+              'email': email,
+              'password': password,
+              'data': {
+                'name': name,
+                if (phone != null && phone.isNotEmpty) 'phone': phone,
+              },
+            },
+          );
+          final resMap = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : <String, dynamic>{};
+          final sbUser = resMap['user'] is Map ? Map<String, dynamic>.from(resMap['user'] as Map) : resMap;
+          if (sbUser['id'] != null) {
+            userId = sbUser['id'].toString();
+          }
+          confirmationRequired = resMap['session'] == null && sbUser['email_confirmed_at'] == null;
+        } on DioException catch (e) {
+          final errData = e.response?.data;
+          final msg = errData is Map
+              ? (errData['msg'] ?? errData['message'] ?? errData['error_description'] ?? e.message).toString()
+              : (e.message ?? 'Auth signup failed');
+          // If already registered in Supabase Auth, still allow linking ERP profile; otherwise fail cleanly
+          if (!msg.toLowerCase().contains('already registered')) {
+            throw ApiException(msg);
+          }
+        }
+
+        final inserted = await _sb.from('User').insert({
+          'id': userId,
+          'email': email,
+          'name': name,
+          if (phone != null && phone.isNotEmpty) 'phone': phone,
+          'role': role,
+          'status': 'ACTIVE',
+          if (createdById != null && createdById.isNotEmpty) 'createdById': createdById,
+          'createdAt': nowIso,
+          'updatedAt': nowIso,
+        }).select().single();
+
+        return {
+          ...Map<String, dynamic>.from(inserted),
+          'confirmationRequired': confirmationRequired,
+        };
+      }
 
       if (path == '/api/sites') {
         String? contractId = body['contractId']?.toString();
@@ -411,6 +499,13 @@ class ApiClient {
         return await _sb.from('Customer').insert(body).select().single();
       }
 
+      if (path == '/api/users') {
+        return await _sb
+            .from('User')
+            .select('*, siteAccess:SiteAccess(*, contract:Contract(*), site:Site(*))')
+            .order('createdAt', ascending: false);
+      }
+
       if (path == '/api/invoices') {
         final year = DateTime.now().year;
         final prefix = 'BK-$year-';
@@ -527,6 +622,20 @@ class ApiClient {
             .single();
       }
 
+      if (path.startsWith('/api/users/')) {
+        final userId = path.split('/').last;
+        try {
+          await _sb.from('SiteAccess').delete().eq('userId', userId);
+          await _sb.from('User').delete().eq('id', userId);
+          return {'success': true, 'deleted': true};
+        } on PostgrestException {
+          await _sb
+              .from('User')
+              .update({'status': 'INACTIVE', 'updatedAt': DateTime.now().toIso8601String()})
+              .eq('id', userId);
+          return {'success': true, 'deactivated': true};
+        }
+      }
       if (path.startsWith('/api/workers/')) {
         final id = path.split('/').last;
         body['updatedAt'] = nowIso;
@@ -534,6 +643,12 @@ class ApiClient {
           body['joiningDate'] = '${body['joiningDate']}T00:00:00.000Z';
         }
         return await _sb.from('Worker').update(body).eq('id', id).select().single();
+      }
+
+      if (path.startsWith('/api/users/')) {
+        final id = path.split('/').last;
+        body['updatedAt'] = nowIso;
+        return await _sb.from('User').update(body).eq('id', id).select().single();
       }
 
       if (path.startsWith('/api/salary-slips/')) {
@@ -570,6 +685,20 @@ class ApiClient {
         }
         await req;
         return {'success': true};
+      }
+      if (path.startsWith('/api/users/')) {
+        final userId = path.split('/').last;
+        try {
+          await _sb.from('SiteAccess').delete().eq('userId', userId);
+          await _sb.from('User').delete().eq('id', userId);
+          return {'success': true, 'deleted': true};
+        } on PostgrestException {
+          await _sb
+              .from('User')
+              .update({'status': 'INACTIVE', 'updatedAt': DateTime.now().toIso8601String()})
+              .eq('id', userId);
+          return {'success': true, 'deactivated': true};
+        }
       }
       if (path.startsWith('/api/workers/')) {
         final workerId = path.split('/').last;

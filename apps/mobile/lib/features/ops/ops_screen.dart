@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -180,6 +181,7 @@ class _OpsScreenState extends ConsumerState<OpsScreen> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
 
@@ -198,10 +200,10 @@ class _OpsScreenState extends ConsumerState<OpsScreen> with SingleTickerProvider
         children: [
           TabBar(
             controller: _tabCtrl,
-            tabs: const [
-              Tab(text: 'Materials'),
-              Tab(text: 'Measurements'),
-              Tab(text: 'Expenses'),
+            tabs: [
+              Tab(text: s.tabMaterials),
+              Tab(text: s.tabMeasurements),
+              Tab(text: s.tabExpenses),
             ],
           ),
           Expanded(

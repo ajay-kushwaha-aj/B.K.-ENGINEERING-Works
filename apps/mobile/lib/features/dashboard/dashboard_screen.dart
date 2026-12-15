@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/config/app_config.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -71,7 +71,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
-  Future<void> _showAddSiteSheet() async {
+  Future<void> _showAddSiteSheet(AppStrings s) async {
     List<dynamic> contracts = [];
     try {
       final res = await ref.read(apiClientProvider).get('/api/contracts');
@@ -94,23 +94,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Add New Site', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text(s.addNewSite, style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 14),
                 TextField(
                   controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Site Name *', hintText: 'e.g. Amrit Sugar Mill'),
+                  decoration: InputDecoration(labelText: s.siteName, hintText: 'e.g. Amrit Sugar Mill'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: locCtrl,
-                  decoration: const InputDecoration(labelText: 'Location', hintText: 'e.g. Mandya, Karnataka'),
+                  decoration: InputDecoration(labelText: s.location, hintText: 'e.g. Mandya, Karnataka'),
                 ),
                 if (contracts.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: selectedContractId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Contract'),
+                    decoration: InputDecoration(labelText: s.contract),
                     items: contracts
                         .map((c) => DropdownMenuItem(
                               value: c['id'].toString(),
@@ -133,12 +133,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       });
                       if (ctx.mounted) Navigator.pop(ctx);
                       await _loadDashboard(silent: true);
-                      messenger.showSnackBar(const SnackBar(content: Text('Site added successfully!')));
+                      messenger.showSnackBar(SnackBar(content: Text(s.t('Site added successfully!', 'साइट सफलतापूर्वक जुड़ गई!'))));
                     } catch (e) {
                       messenger.showSnackBar(SnackBar(content: Text(e.toString())));
                     }
                   },
-                  child: const Text('Save Site'),
+                  child: Text(s.saveSite),
                 ),
               ],
             ),
@@ -167,6 +167,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
+    final s = AppStrings(ref.watch(localeProvider));
     final isAdmin = user?.isAdmin ?? true;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
@@ -201,7 +202,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Welcome, ${user?.name ?? "Team"}',
+                          '${s.welcome}, ${user?.name ?? "Team"}',
                           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 3),
@@ -215,7 +216,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '${AppConfig.companyName} • Live Sync',
+                                '${s.appTitle} • ${s.liveSync}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 12.5, color: muted),
@@ -227,14 +228,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     ),
                   ),
                   StatusBadge(
-                    label: isAdmin ? 'Admin' : 'Site Mgr',
+                    label: isAdmin ? s.admin : s.siteManager,
                     color: isAdmin ? AppColors.primaryDark : AppColors.amber,
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          VisualHelpBanner(
+            imagePath: 'assets/images/onboarding_ops.jpg',
+            title: s.guideDashboardTitle,
+            description: s.guideDashboardDesc,
+            accentColor: AppColors.primaryDark,
+            prefKey: 'dashboard',
+            showGuideLabel: s.showGuide,
+          ),
+          const SizedBox(height: 14),
 
           if (_loading)
             const Padding(
@@ -265,9 +275,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   SizedBox(
                     width: itemW,
                     child: KpiCard(
-                      title: "Today's Attendance",
+                      title: s.todaysAttendance,
                       value: '${_data?['presentWorkersCount'] ?? 0} / ${_data?['totalWorkersCount'] ?? 0}',
-                      subtitle: 'Workers on site',
+                      subtitle: s.workersOnSite,
                       icon: Icons.how_to_reg_outlined,
                       accentColor: AppColors.success,
                       onTap: () => context.go('/attendance'),
@@ -276,9 +286,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   SizedBox(
                     width: itemW,
                     child: KpiCard(
-                      title: 'Active Sites',
+                      title: s.activeSites,
                       value: '${_data?['activeSitesCount'] ?? 0}',
-                      subtitle: 'Erection & piping',
+                      subtitle: s.erectionPiping,
                       icon: Icons.location_on_outlined,
                       accentColor: AppColors.amber,
                       onTap: () => context.go('/ops'),
@@ -288,9 +298,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     SizedBox(
                       width: itemW,
                       child: KpiCard(
-                        title: 'Monthly Revenue',
+                        title: s.monthlyRevenue,
                         value: Formatters.inr((_data?['monthlySales'] ?? 0) as num),
-                        subtitle: 'Current billing',
+                        subtitle: s.currentBilling,
                         icon: Icons.currency_rupee,
                         accentColor: AppColors.primaryDark,
                         onTap: () => context.go('/invoices'),
@@ -299,9 +309,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     SizedBox(
                       width: itemW,
                       child: KpiCard(
-                        title: 'Pending Invoices',
+                        title: s.pendingInvoices,
                         value: '${_data?['pendingCount'] ?? 0}',
-                        subtitle: 'Awaiting payment',
+                        subtitle: s.awaitingPayment,
                         icon: Icons.receipt_long_outlined,
                         accentColor: AppColors.danger,
                         onTap: () => context.go('/invoices'),
@@ -315,9 +325,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 22),
 
             // Quick Actions
-            const Text(
-              'Quick Actions',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            Text(
+              s.quickActions,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 10),
             LayoutBuilder(
@@ -331,7 +341,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       width: itemW,
                       child: _QuickActionTile(
                         icon: Icons.fact_check_outlined,
-                        label: 'Mark Attendance',
+                        label: s.markAttendance,
                         color: AppColors.success,
                         onTap: () => context.go('/attendance'),
                       ),
@@ -340,7 +350,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       width: itemW,
                       child: _QuickActionTile(
                         icon: Icons.receipt_outlined,
-                        label: 'Salary Slips',
+                        label: s.salarySlips,
                         color: AppColors.primaryDark,
                         onTap: () => context.push('/payroll'),
                       ),
@@ -349,7 +359,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       width: itemW,
                       child: _QuickActionTile(
                         icon: Icons.workspace_premium_outlined,
-                        label: 'Certificates',
+                        label: s.certificates,
                         color: AppColors.amber,
                         onTap: () => context.push('/certificates'),
                       ),
@@ -358,7 +368,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       width: itemW,
                       child: _QuickActionTile(
                         icon: Icons.groups_outlined,
-                        label: 'Employees',
+                        label: s.employees,
                         color: Colors.indigo,
                         onTap: () => context.push('/workers'),
                       ),
@@ -372,7 +382,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             if (isAdmin && _pendingIssues.isNotEmpty) ...[
               const SizedBox(height: 22),
               Text(
-                'Pending Approvals (${_pendingIssues.length})',
+                '${s.pendingApprovals} (${_pendingIssues.length})',
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
@@ -398,11 +408,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                                 ),
                               ),
-                              const StatusBadge(label: 'Pending', color: AppColors.amber),
+                              StatusBadge(label: s.t('Pending', 'लंबित'), color: AppColors.amber),
                             ],
                           ),
                           const SizedBox(height: 4),
-                          Text('Site: $siteName • By: ${issue['createdByName'] ?? 'Manager'}',
+                          Text('${s.t('Site', 'साइट')}: $siteName • ${issue['createdByName'] ?? 'Manager'}',
                               style: TextStyle(fontSize: 13, color: muted)),
                           const SizedBox(height: 12),
                           Row(
@@ -411,14 +421,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 child: OutlinedButton(
                                   onPressed: () => _handleApproval(issue['id'], 'REJECTED'),
                                   style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                                  child: const Text('Reject'),
+                                  child: Text(s.reject),
                                 ),
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: FilledButton(
                                   onPressed: () => _handleApproval(issue['id'], 'APPROVED'),
-                                  child: const Text('Approve'),
+                                  child: Text(s.approve),
                                 ),
                               ),
                             ],
@@ -436,23 +446,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Active Sites', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Text(s.activeSites, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 Row(
                   children: [
                     if (isAdmin)
                       TextButton.icon(
-                        onPressed: _showAddSiteSheet,
+                        onPressed: () => _showAddSiteSheet(s),
                         icon: const Icon(Icons.add_location_alt_outlined, size: 17),
-                        label: const Text('Add Site'),
+                        label: Text(s.addSite),
                       ),
-                    TextButton(onPressed: () => context.go('/ops'), child: const Text('Site Ops')),
+                    TextButton(onPressed: () => context.go('/ops'), child: Text(s.navOps)),
                   ],
                 ),
               ],
             ),
             const SizedBox(height: 6),
             if ((_data?['sitesList'] is List) && (_data!['sitesList'] as List).isNotEmpty)
-              ...(_data!['sitesList'] as List).map((s) => Padding(
+              ...(_data!['sitesList'] as List).map((st) => Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Card(
                       child: ListTile(
@@ -467,11 +477,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           child: const Icon(Icons.location_on_outlined, size: 19, color: AppColors.amber),
                         ),
                         title: Text(
-                          s['name']?.toString() ?? 'Site',
+                          st['name']?.toString() ?? 'Site',
                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
                         ),
                         subtitle: Text(
-                          s['location']?.toString() ?? 'Engineering Site',
+                          st['location']?.toString() ?? s.erectionPiping,
                           style: TextStyle(fontSize: 12, color: muted),
                         ),
                         trailing: Icon(Icons.chevron_right, color: muted),
@@ -482,13 +492,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.location_off_outlined, color: AppColors.amber),
-                  title: const Text('No sites added yet', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: Text('Tap Add Site to register your first location', style: TextStyle(fontSize: 12, color: muted)),
+                  title: Text(s.noSitesAdded, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  subtitle: Text(s.tapAddSite, style: TextStyle(fontSize: 12, color: muted)),
                   trailing: isAdmin
                       ? FilledButton(
                           style: FilledButton.styleFrom(minimumSize: const Size(0, 36)),
-                          onPressed: _showAddSiteSheet,
-                          child: const Text('Add Site'),
+                          onPressed: () => _showAddSiteSheet(s),
+                          child: Text(s.addSite),
                         )
                       : null,
                 ),

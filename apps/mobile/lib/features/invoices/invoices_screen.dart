@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/pdf/pdf_generator.dart';
 import '../../core/realtime/realtime_service.dart';
@@ -112,6 +113,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
@@ -143,7 +145,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
           if (created == true) _load(silent: true);
         },
         icon: const Icon(Icons.add),
-        label: const Text('Create Invoice'),
+        label: Text(s.createInvoice),
       ),
       body: Column(
         children: [
@@ -168,7 +170,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Total Billed', style: TextStyle(fontSize: 11.5, color: muted, fontWeight: FontWeight.w600)),
+                            Text(s.totalBilled, style: TextStyle(fontSize: 11.5, color: muted, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 2),
                             Text(Formatters.inr(totalBilled), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                           ],
@@ -186,9 +188,9 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Pending Settlement', style: TextStyle(fontSize: 11.5, color: muted, fontWeight: FontWeight.w600)),
+                            Text(s.pendingSettlement, style: TextStyle(fontSize: 11.5, color: muted, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 2),
-                            Text('$unpaidCount Invoices', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.amber)),
+                            Text('$unpaidCount ${s.navInvoices}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.amber)),
                           ],
                         ),
                       ),
@@ -196,26 +198,43 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
+                VisualHelpBanner(
+                  imagePath: 'assets/images/onboarding_payroll.jpg',
+                  title: s.guideInvoicesTitle,
+                  description: s.guideInvoicesDesc,
+                  accentColor: AppColors.amber,
+                  prefKey: 'invoices',
+                  showGuideLabel: s.showGuide,
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   onChanged: (v) => setState(() => _search = v),
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     isDense: true,
-                    hintText: 'Search invoice # or customer...',
-                    prefixIcon: Icon(Icons.search, size: 18),
+                    hintText: s.searchInvoices,
+                    prefixIcon: const Icon(Icons.search, size: 18),
                   ),
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 34,
+                  height: 44,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: ['ALL', 'UNPAID', 'PARTIAL', 'PAID'].map((st) {
                       final sel = _statusFilter == st;
+                      final label = st == 'ALL'
+                          ? s.t('ALL', 'सभी')
+                          : st == 'UNPAID'
+                              ? s.t('UNPAID', 'बकाया')
+                              : st == 'PARTIAL'
+                                  ? s.t('PARTIAL', 'आंशिक')
+                                  : s.t('PAID', 'भुगतान');
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
-                          label: Text(st, style: const TextStyle(fontSize: 12)),
+                          label: Text(label, style: const TextStyle(fontSize: 12)),
                           selected: sel,
+                          visualDensity: VisualDensity.compact,
                           onSelected: (_) => setState(() => _statusFilter = st),
                         ),
                       );
@@ -265,10 +284,15 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(inv['invoiceNumber']?.toString() ?? 'INV',
-                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                        Expanded(
+                                          child: Text(
+                                            inv['invoiceNumber']?.toString() ?? 'INV',
+                                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
                                         StatusBadge(label: status, color: color),
                                       ],
                                     ),
@@ -296,7 +320,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                             if (status != 'PAID')
                                               TextButton(
                                                 onPressed: () => _showPaymentSheet(inv),
-                                                child: const Text('Pay', style: TextStyle(fontSize: 12.5)),
+                                                child: Text(s.pay, style: const TextStyle(fontSize: 12.5)),
                                               ),
                                             IconButton(
                                               tooltip: 'Preview PDF',

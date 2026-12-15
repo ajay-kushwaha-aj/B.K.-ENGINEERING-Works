@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/industrial_widgets.dart';
@@ -114,7 +115,7 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
     );
   }
 
-  void _showAddCustomerSheet() {
+  void _showAddCustomerSheet(AppStrings s) {
     final nameCtrl = TextEditingController();
     final gstinCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
@@ -131,22 +132,45 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Add Customer', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              Text(
+                s.t('Add New Customer', 'नया ग्राहक जोड़ें'),
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(labelText: s.t('Customer / Company Name *', 'ग्राहक / कंपनी का नाम *')),
+              ),
               const SizedBox(height: 12),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Customer / Company Name *')),
-              const SizedBox(height: 10),
-              TextField(controller: gstinCtrl, decoration: const InputDecoration(labelText: 'GSTIN (Optional)')),
-              const SizedBox(height: 10),
+              TextField(
+                controller: gstinCtrl,
+                decoration: InputDecoration(labelText: s.t('GSTIN (Optional)', 'GSTIN (वैकल्पिक)')),
+              ),
+              const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(child: TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone'))),
-                  const SizedBox(width: 10),
-                  Expanded(child: TextField(controller: stateCtrl, decoration: const InputDecoration(labelText: 'State *'))),
+                  Expanded(
+                    child: TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(labelText: s.phone),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: stateCtrl,
+                      decoration: InputDecoration(labelText: s.t('State *', 'राज्य *')),
+                    ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              TextField(controller: addrCtrl, decoration: const InputDecoration(labelText: 'Address')),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              TextField(
+                controller: addrCtrl,
+                decoration: InputDecoration(labelText: s.t('Address', 'पता')),
+              ),
+              const SizedBox(height: 18),
               FilledButton(
                 onPressed: () async {
                   if (nameCtrl.text.trim().isEmpty) return;
@@ -167,7 +191,7 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                     if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
                   }
                 },
-                child: const Text('Save Customer'),
+                child: Text(s.t('Save Customer', 'ग्राहक सहेजें')),
               ),
             ],
           ),
@@ -239,12 +263,13 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final totals = _computeTotals();
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Create GST Invoice')),
+      appBar: AppBar(title: Text(s.createGstInvoice)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -258,39 +283,52 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Customer Details', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                            TextButton.icon(
-                              onPressed: _showAddCustomerSheet,
-                              icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
-                              label: const Text('New Customer', style: TextStyle(fontSize: 12.5)),
+                            Expanded(
+                              child: Text(
+                                s.customerDetails,
+                                style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        DropdownButtonFormField<String>(
-                          initialValue: _selectedCustomerId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(labelText: 'Select Customer'),
-                          items: _customers
-                              .map((c) => DropdownMenuItem(
-                                    value: c['id'].toString(),
-                                    child: Text('${c['name']} (${c['state'] ?? 'Karnataka'})', overflow: TextOverflow.ellipsis),
-                                  ))
-                              .toList(),
-                          onChanged: (v) => setState(() => _selectedCustomerId = v),
-                        ),
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            StatusBadge(
-                              label: _isIntraState ? 'Intra-State (CGST + SGST)' : 'Inter-State (IGST)',
-                              color: _isIntraState ? AppColors.success : AppColors.amber,
+                            TextButton.icon(
+                              onPressed: () => _showAddCustomerSheet(s),
+                              icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+                              label: Text(s.newCustomer, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                visualDensity: VisualDensity.compact,
+                              ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedCustomerId,
+                          isExpanded: true,
+                          decoration: InputDecoration(
+                            labelText: s.selectCustomer,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                          ),
+                          items: _customers
+                              .map((c) => DropdownMenuItem(
+                                    value: c['id'].toString(),
+                                    child: Text(
+                                      '${c['name']} (${c['state'] ?? 'Karnataka'})',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: (v) => setState(() => _selectedCustomerId = v),
+                        ),
+                        const SizedBox(height: 12),
+                        StatusBadge(
+                          label: _isIntraState
+                              ? s.t('Intra-State (CGST + SGST)', 'अंतर-राज्यीय (CGST + SGST)')
+                              : s.t('Inter-State (IGST)', 'अंतर्राज्यीय (IGST)'),
+                          color: _isIntraState ? AppColors.success : AppColors.amber,
+                        ),
+                        const SizedBox(height: 14),
                         Row(
                           children: [
                             Expanded(
@@ -304,20 +342,33 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                                   );
                                   if (d != null) setState(() => _invoiceDate = d);
                                 },
+                                borderRadius: BorderRadius.circular(12),
                                 child: InputDecorator(
-                                  decoration: const InputDecoration(labelText: 'Invoice Date', isDense: true),
-                                  child: Text(DateFormat('dd MMM yyyy').format(_invoiceDate)),
+                                  decoration: InputDecoration(
+                                    labelText: s.t('Invoice Date', 'बिल दिनांक'),
+                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                    suffixIcon: const Icon(Icons.calendar_today_outlined, size: 17),
+                                  ),
+                                  child: Text(
+                                    DateFormat('dd MMM yyyy').format(_invoiceDate),
+                                    style: const TextStyle(fontSize: 14),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: DropdownButtonFormField<String>(
                                 initialValue: _status,
-                                decoration: const InputDecoration(labelText: 'Status', isDense: true),
-                                items: const [
-                                  DropdownMenuItem(value: 'FINAL', child: Text('FINAL')),
-                                  DropdownMenuItem(value: 'DRAFT', child: Text('DRAFT')),
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: s.t('Status', 'स्थिति'),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                ),
+                                items: [
+                                  DropdownMenuItem(value: 'FINAL', child: Text(s.t('FINAL', 'फाइनल'))),
+                                  DropdownMenuItem(value: 'DRAFT', child: Text(s.t('DRAFT', 'ड्राफ्ट'))),
                                 ],
                                 onChanged: (v) => setState(() => _status = v ?? 'FINAL'),
                               ),
@@ -328,13 +379,19 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
 
                 // Line Items Header
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Line Items (${_items.length})', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                    Expanded(
+                      child: Text(
+                        '${s.lineItems} (${_items.length})',
+                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
                     OutlinedButton.icon(
                       onPressed: () {
                         setState(() {
@@ -342,11 +399,16 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                         });
                       },
                       icon: const Icon(Icons.add, size: 17),
-                      label: const Text('Add Item'),
+                      label: Text(s.addItem, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
 
                 ...List.generate(_items.length, (idx) {
                   final it = _items[idx];
@@ -354,39 +416,60 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                   final lineTotal = taxable + (taxable * (it.gstPercent / 100.0));
 
                   return Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.only(bottom: 14),
                     child: Card(
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text('Item #${idx + 1}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryDark.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '${s.t('Item', 'आइटम')} #${idx + 1}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13,
+                                      color: AppColors.primaryDark,
+                                    ),
+                                  ),
+                                ),
+                                const Spacer(),
                                 if (_items.length > 1)
                                   IconButton(
                                     onPressed: () => setState(() => _items.removeAt(idx)),
                                     icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
                                     visualDensity: VisualDensity.compact,
+                                    tooltip: s.remove,
                                   ),
                               ],
                             ),
+                            const SizedBox(height: 12),
                             if (_products.isNotEmpty) ...[
                               DropdownButtonFormField<String?>(
                                 initialValue: it.productId,
                                 isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Pick from Catalog (or type manually below)',
-                                  isDense: true,
+                                decoration: InputDecoration(
+                                  labelText: s.t('Catalog Item (Optional)', 'कैटलॉग से चुनें (वैकल्पिक)'),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                                 ),
                                 items: [
-                                  const DropdownMenuItem(value: null, child: Text('Custom / Manual Item')),
+                                  DropdownMenuItem(
+                                    value: null,
+                                    child: Text(s.t('Custom / Manual Item', 'मैनुअल आइटम लिखें'), overflow: TextOverflow.ellipsis),
+                                  ),
                                   ..._products.map((p) => DropdownMenuItem(
                                         value: p['id'].toString(),
-                                        child: Text('${p['name']} (${Formatters.inr(num.tryParse(p['price']?.toString() ?? '0') ?? 0)})',
-                                            overflow: TextOverflow.ellipsis),
+                                        child: Text(
+                                          '${p['name']} (${Formatters.inr(num.tryParse(p['price']?.toString() ?? '0') ?? 0)})',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       )),
                                 ],
                                 onChanged: (pid) {
@@ -402,76 +485,126 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                                   });
                                 },
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 14),
                             ],
                             TextFormField(
                               key: ValueKey('desc_${idx}_${it.productId ?? 'manual'}'),
                               initialValue: it.description,
-                              decoration: const InputDecoration(labelText: 'Item / Service Description *', isDense: true),
+                              decoration: InputDecoration(
+                                labelText: s.t('Item / Service Description *', 'आइटम / कार्य का विवरण *'),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                              ),
                               onChanged: (v) => it.description = v,
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 14),
+                            // Row 1: Qty & Unit (2 clean columns — never cramped)
                             Row(
                               children: [
                                 Expanded(
                                   child: TextFormField(
                                     initialValue: it.qty.toString(),
-                                    keyboardType: TextInputType.number,
-                                    decoration: const InputDecoration(labelText: 'Qty', isDense: true),
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: InputDecoration(
+                                      labelText: s.t('Quantity', 'मात्रा (Qty)'),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                    ),
                                     onChanged: (v) => setState(() => it.qty = double.tryParse(v) ?? 1),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 12),
                                 Expanded(
                                   child: TextFormField(
                                     key: ValueKey('unit_${idx}_${it.productId ?? 'manual'}'),
                                     initialValue: it.unit,
-                                    decoration: const InputDecoration(labelText: 'Unit', isDense: true),
+                                    decoration: InputDecoration(
+                                      labelText: s.t('Unit (Nos/Kg)', 'इकाई (Unit)'),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                    ),
                                     onChanged: (v) => it.unit = v,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  flex: 2,
-                                  child: TextFormField(
-                                    key: ValueKey('rate_${idx}_${it.productId ?? 'manual'}'),
-                                    initialValue: it.rate.toString(),
-                                    keyboardType: TextInputType.number,
-                                    decoration: const InputDecoration(labelText: 'Rate (₹)', isDense: true),
-                                    onChanged: (v) => setState(() => it.rate = double.tryParse(v) ?? 0),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 14),
+                            // Row 2: Rate & Discount (2 clean columns)
                             Row(
                               children: [
                                 Expanded(
                                   child: TextFormField(
+                                    key: ValueKey('rate_${idx}_${it.productId ?? 'manual'}'),
+                                    initialValue: it.rate.toString(),
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: InputDecoration(
+                                      labelText: s.t('Rate (₹)', 'दर (₹)'),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                    ),
+                                    onChanged: (v) => setState(() => it.rate = double.tryParse(v) ?? 0),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: TextFormField(
                                     initialValue: it.discount.toString(),
-                                    keyboardType: TextInputType.number,
-                                    decoration: const InputDecoration(labelText: 'Discount (₹)', isDense: true),
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: InputDecoration(
+                                      labelText: s.t('Discount (₹)', 'छूट (₹)'),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                    ),
                                     onChanged: (v) => setState(() => it.discount = double.tryParse(v) ?? 0),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            // Row 3: GST % & Clean Highlighted Line Total
+                            Row(
+                              children: [
                                 Expanded(
+                                  flex: 4,
                                   child: DropdownButtonFormField<double>(
                                     initialValue: [0.0, 5.0, 12.0, 18.0, 28.0].contains(it.gstPercent) ? it.gstPercent : 18.0,
-                                    decoration: const InputDecoration(labelText: 'GST %', isDense: true),
+                                    isExpanded: true,
+                                    decoration: InputDecoration(
+                                      labelText: s.t('GST %', 'GST %'),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                                    ),
                                     items: const [0.0, 5.0, 12.0, 18.0, 28.0]
                                         .map((g) => DropdownMenuItem(value: g, child: Text('${g.toInt()}%')))
                                         .toList(),
                                     onChanged: (v) => setState(() => it.gstPercent = v ?? 18.0),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text('Line Total', style: TextStyle(fontSize: 11, color: muted)),
-                                    Text(Formatters.inr(lineTotal), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                                  ],
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 5,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryDark.withValues(alpha: isDark ? 0.14 : 0.06),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: AppColors.primaryDark.withValues(alpha: 0.2),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          s.t('Item Total', 'आइटम कुल राशि'),
+                                          style: TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w600),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment: Alignment.centerRight,
+                                          child: Text(
+                                            Formatters.inr(lineTotal),
+                                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -489,22 +622,34 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Tax & Total Summary', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                        Text(s.taxSummary, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 10),
-                        _SumRow(label: 'Sub Total', val: Formatters.inr(totals.subTotal)),
+                        _SumRow(label: s.t('Sub Total', 'उप-योग'), val: Formatters.inr(totals.subTotal)),
                         if (totals.discountTotal > 0)
-                          _SumRow(label: 'Discount', val: '- ${Formatters.inr(totals.discountTotal)}'),
+                          _SumRow(label: s.t('Discount', 'छूट'), val: '- ${Formatters.inr(totals.discountTotal)}'),
                         if (totals.cgstTotal > 0) _SumRow(label: 'CGST', val: Formatters.inr(totals.cgstTotal)),
                         if (totals.sgstTotal > 0) _SumRow(label: 'SGST', val: Formatters.inr(totals.sgstTotal)),
                         if (totals.igstTotal > 0) _SumRow(label: 'IGST', val: Formatters.inr(totals.igstTotal)),
-                        const Divider(height: 20),
+                        const Divider(height: 22),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Grand Total', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                            Text(
-                              Formatters.inr(totals.grandTotal),
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primaryDark),
+                            Expanded(
+                              child: Text(
+                                s.grandTotal,
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  Formatters.inr(totals.grandTotal),
+                                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.primaryDark),
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -516,7 +661,10 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
 
                 TextField(
                   controller: _notesCtrl,
-                  decoration: const InputDecoration(labelText: 'Notes (Optional)'),
+                  decoration: InputDecoration(
+                    labelText: s.t('Notes (Optional)', 'नोट्स / टिप्पणी (वैकल्पिक)'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  ),
                   maxLines: 2,
                 ),
                 const SizedBox(height: 18),
@@ -526,7 +674,7 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
                   icon: _submitting
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.check_circle_outline),
-                  label: const Text('Generate & Save Invoice'),
+                  label: Text(s.generateSaveInvoice),
                 ),
               ],
             ),

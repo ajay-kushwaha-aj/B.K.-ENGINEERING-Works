@@ -14,16 +14,41 @@ import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/ops/ops_screen.dart';
 import '../../features/payroll/salary_slips_screen.dart';
+import '../../features/users/user_access_screen.dart';
 import '../../features/workers/worker_detail_screen.dart';
 import '../../features/workers/workers_screen.dart';
+import '../l10n/app_strings.dart';
 import '../theme/app_theme.dart';
 
+class _RouterAuthNotifier extends ChangeNotifier {
+  final Ref _ref;
+  late final ProviderSubscription<AuthState> _sub;
+
+  _RouterAuthNotifier(this._ref) {
+    _sub = _ref.listen<AuthState>(authProvider, (prev, next) {
+      if (prev?.isAuthenticated != next.isAuthenticated ||
+          prev?.isLoading != next.isLoading) {
+        notifyListeners();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub.close();
+    super.dispose();
+  }
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final auth = ref.watch(authProvider);
+  final notifier = _RouterAuthNotifier(ref);
+  ref.onDispose(notifier.dispose);
 
   return GoRouter(
     initialLocation: '/splash',
+    refreshListenable: notifier,
     redirect: (context, state) {
+      final auth = ref.read(authProvider);
       final loc = state.matchedLocation;
       if (loc == '/splash' || loc == '/onboarding') return null;
       if (auth.isLoading) return null;
@@ -76,35 +101,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/certificates', builder: (_, _) => const CertificatesScreen()),
       GoRoute(path: '/payroll', builder: (_, _) => const SalarySlipsScreen()),
       GoRoute(path: '/invoices/create', builder: (_, _) => const CreateInvoiceScreen()),
+      GoRoute(path: '/user-access', builder: (_, _) => const UserAccessScreen()),
     ],
   );
 });
 
-class _MainShell extends StatefulWidget {
+class _MainShell extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   const _MainShell({required this.navigationShell});
 
   @override
-  State<_MainShell> createState() => _MainShellState();
+  ConsumerState<_MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<_MainShell> {
+class _MainShellState extends ConsumerState<_MainShell> {
   final List<int> _tabHistory = [0];
   DateTime? _lastBackPress;
 
-  String get _title {
+  String _title(AppStrings s) {
     switch (widget.navigationShell.currentIndex) {
       case 1:
-        return 'Daily Attendance';
+        return s.titleAttendance;
       case 2:
-        return 'Invoices & Billing';
+        return s.titleInvoices;
       case 3:
-        return 'Site Operations';
+        return s.titleOps;
       case 4:
-        return 'Account & Menu';
+        return s.titleMore;
       default:
-        return 'B.K. Engineering Works';
+        return s.appTitle;
     }
   }
 
@@ -124,6 +150,7 @@ class _MainShellState extends State<_MainShell> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = AppStrings(ref.watch(localeProvider));
 
     return PopScope(
       canPop: false,
@@ -162,9 +189,9 @@ class _MainShellState extends State<_MainShell> {
         if (_lastBackPress == null || now.difference(_lastBackPress!) > const Duration(seconds: 2)) {
           _lastBackPress = now;
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Press back again to exit app'),
-              duration: Duration(seconds: 2),
+            SnackBar(
+              content: Text(s.pressBackAgain),
+              duration: const Duration(seconds: 2),
             ),
           );
           return;
@@ -172,7 +199,7 @@ class _MainShellState extends State<_MainShell> {
         SystemNavigator.pop();
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(_title)),
+        appBar: AppBar(title: Text(_title(s))),
         body: widget.navigationShell,
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
@@ -187,12 +214,12 @@ class _MainShellState extends State<_MainShell> {
           child: NavigationBar(
             selectedIndex: widget.navigationShell.currentIndex,
             onDestinationSelected: _onSelectTab,
-            destinations: const [
-              NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-              NavigationDestination(icon: Icon(Icons.how_to_reg_outlined), selectedIcon: Icon(Icons.how_to_reg), label: 'Attendance'),
-              NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Invoices'),
-              NavigationDestination(icon: Icon(Icons.engineering_outlined), selectedIcon: Icon(Icons.engineering), label: 'Site Ops'),
-              NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'More'),
+            destinations: [
+              NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: s.navHome),
+              NavigationDestination(icon: const Icon(Icons.how_to_reg_outlined), selectedIcon: const Icon(Icons.how_to_reg), label: s.navAttendance),
+              NavigationDestination(icon: const Icon(Icons.receipt_long_outlined), selectedIcon: const Icon(Icons.receipt_long), label: s.navInvoices),
+              NavigationDestination(icon: const Icon(Icons.engineering_outlined), selectedIcon: const Icon(Icons.engineering), label: s.navOps),
+              NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: s.navMore),
             ],
           ),
         ),

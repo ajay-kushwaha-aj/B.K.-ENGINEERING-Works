@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
 
 class Formatters {
@@ -190,6 +191,136 @@ class EmptyStateView extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class VisualHelpBanner extends StatefulWidget {
+  final String imagePath;
+  final String title;
+  final String description;
+  final Color accentColor;
+  final String prefKey;
+  final String showGuideLabel;
+
+  const VisualHelpBanner({
+    super.key,
+    required this.imagePath,
+    required this.title,
+    required this.description,
+    required this.accentColor,
+    required this.prefKey,
+    this.showGuideLabel = 'गाइड देखें',
+  });
+
+  @override
+  State<VisualHelpBanner> createState() => _VisualHelpBannerState();
+}
+
+class _VisualHelpBannerState extends State<VisualHelpBanner> {
+  bool _collapsed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadState();
+  }
+
+  Future<void> _loadState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final hidden = prefs.getBool('bk_guide_${widget.prefKey}') ?? false;
+    if (hidden && mounted) {
+      setState(() => _collapsed = true);
+    }
+  }
+
+  Future<void> _toggle(bool collapse) async {
+    setState(() => _collapsed = collapse);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('bk_guide_${widget.prefKey}', collapse);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
+
+    if (_collapsed) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: ActionChip(
+          avatar: Icon(Icons.help_outline, size: 16, color: widget.accentColor),
+          label: Text(
+            widget.showGuideLabel,
+            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: widget.accentColor),
+          ),
+          backgroundColor: widget.accentColor.withValues(alpha: 0.08),
+          side: BorderSide(color: widget.accentColor.withValues(alpha: 0.25)),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _toggle(false),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: widget.accentColor.withValues(alpha: isDark ? 0.12 : 0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: widget.accentColor.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.asset(
+              widget.imagePath,
+              width: 58,
+              height: 58,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                width: 58,
+                height: 58,
+                color: widget.accentColor.withValues(alpha: 0.16),
+                child: Icon(Icons.help_outline, color: widget.accentColor),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: widget.accentColor,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  widget.description,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: isDark ? Colors.white70 : muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () => _toggle(true),
+            icon: Icon(Icons.close, size: 17, color: muted),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          ),
+        ],
       ),
     );
   }

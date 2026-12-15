@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_config.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/industrial_widgets.dart';
 import '../auth/auth_provider.dart';
@@ -63,6 +64,7 @@ class MoreScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
+    final s = AppStrings(ref.watch(localeProvider));
     final isAdmin = user?.isAdmin ?? true;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
@@ -122,10 +124,10 @@ class MoreScreen extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     StatusBadge(
-                      label: isAdmin ? 'Administrator' : 'Site Manager',
+                      label: isAdmin ? s.admin : s.siteManager,
                       color: isAdmin ? primary : AppColors.amber,
                     ),
-                    const StatusBadge(label: 'Cloud Synced', color: AppColors.success),
+                    StatusBadge(label: s.liveSync, color: AppColors.success),
                   ],
                 ),
               ],
@@ -137,7 +139,7 @@ class MoreScreen extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
-            'Workforce & Billing',
+            s.workforceBilling,
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: muted),
           ),
         ),
@@ -147,16 +149,16 @@ class MoreScreen extends ConsumerWidget {
               _MenuTile(
                 icon: Icons.groups_outlined,
                 color: Colors.indigo,
-                title: 'Employees Directory',
-                subtitle: 'Manage workers, wages & status',
+                title: s.employeesDirectory,
+                subtitle: s.t('Manage workers, wages & status', 'कर्मचारी, वेतन और स्थिति प्रबंधित करें'),
                 onTap: () => context.push('/workers'),
               ),
               const Divider(height: 1),
               _MenuTile(
                 icon: Icons.workspace_premium_outlined,
                 color: AppColors.amber,
-                title: 'Experience Certificates',
-                subtitle: 'Issue QR-verified A4 certificates',
+                title: s.experienceCerts,
+                subtitle: s.t('Issue QR-verified A4 certificates', 'QR सत्यापित A4 प्रमाण पत्र बनाएँ'),
                 onTap: () => context.push('/certificates'),
               ),
               if (isAdmin) ...[
@@ -164,9 +166,17 @@ class MoreScreen extends ConsumerWidget {
                 _MenuTile(
                   icon: Icons.payments_outlined,
                   color: AppColors.primaryDark,
-                  title: 'Salary Slips & Payroll',
-                  subtitle: 'Generate monthly slips & mark paid',
+                  title: s.salarySlips,
+                  subtitle: s.t('Generate monthly slips & mark paid', 'मासिक सैलरी स्लिप बनाएँ और भुगतान दर्ज करें'),
                   onTap: () => context.push('/payroll'),
+                ),
+                const Divider(height: 1),
+                _MenuTile(
+                  icon: Icons.manage_accounts_outlined,
+                  color: AppColors.success,
+                  title: s.userAccess,
+                  subtitle: s.userAccessSub,
+                  onTap: () => context.push('/user-access'),
                 ),
               ],
             ],
@@ -177,13 +187,39 @@ class MoreScreen extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
-            'Preferences & Account',
+            s.preferencesAccount,
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: muted),
           ),
         ),
         Card(
           child: Column(
             children: [
+              ListTile(
+                leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.amber.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.translate, size: 19, color: AppColors.amber),
+                ),
+                title: Text(s.appLanguage, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                subtitle: Text(s.isHi ? 'हिन्दी (Hindi)' : 'English', style: TextStyle(fontSize: 12.5, color: muted)),
+                trailing: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'hi', label: Text('हिन्दी', style: TextStyle(fontSize: 11.5))),
+                    ButtonSegment(value: 'en', label: Text('EN', style: TextStyle(fontSize: 11.5))),
+                  ],
+                  selected: {s.lang},
+                  onSelectionChanged: (sel) {
+                    if (sel.isNotEmpty) {
+                      ref.read(localeProvider.notifier).setLocale(sel.first);
+                    }
+                  },
+                ),
+              ),
+              const Divider(height: 1),
               SwitchListTile(
                 secondary: Container(
                   width: 36,
@@ -194,7 +230,7 @@ class MoreScreen extends ConsumerWidget {
                   ),
                   child: Icon(isDark ? Icons.dark_mode_outlined : Icons.light_mode_outlined, size: 19, color: primary),
                 ),
-                title: const Text('Dark Mode', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                title: Text(s.darkMode, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 value: isDark,
                 onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
               ),
@@ -202,8 +238,8 @@ class MoreScreen extends ConsumerWidget {
               _MenuTile(
                 icon: Icons.auto_stories_outlined,
                 color: AppColors.success,
-                title: 'App Tour & Onboarding',
-                subtitle: 'View feature walkthrough',
+                title: s.appTour,
+                subtitle: s.appTourSub,
                 onTap: () => context.push('/onboarding'),
               ),
               const Divider(height: 1),
@@ -217,9 +253,9 @@ class MoreScreen extends ConsumerWidget {
                   ),
                   child: const Icon(Icons.logout, size: 19, color: AppColors.danger),
                 ),
-                title: const Text(
-                  'Sign Out',
-                  style: TextStyle(color: AppColors.danger, fontSize: 15, fontWeight: FontWeight.w600),
+                title: Text(
+                  s.signOut,
+                  style: const TextStyle(color: AppColors.danger, fontSize: 15, fontWeight: FontWeight.w600),
                 ),
                 onTap: () => ref.read(authProvider.notifier).signOut(),
               ),

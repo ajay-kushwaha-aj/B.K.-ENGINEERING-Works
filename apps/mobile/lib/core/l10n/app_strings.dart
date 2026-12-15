@@ -1,0 +1,256 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final localeProvider = StateNotifierProvider<LocaleNotifier, String>((ref) {
+  return LocaleNotifier();
+});
+
+class LocaleNotifier extends StateNotifier<String> {
+  LocaleNotifier() : super('hi') {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString('bk_app_locale');
+    if (saved == 'en' || saved == 'hi') {
+      state = saved!;
+    }
+  }
+
+  Future<void> setLocale(String lang) async {
+    state = lang;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('bk_app_locale', lang);
+  }
+
+  Future<void> toggle() async {
+    await setLocale(state == 'hi' ? 'en' : 'hi');
+  }
+}
+
+class AppStrings {
+  final String lang;
+  const AppStrings(this.lang);
+
+  bool get isHi => lang == 'hi';
+
+  String t(String en, String hi) => isHi ? hi : en;
+
+  // Brand & Common
+  String get appTitle => t('B.K. Engineering Works', 'बी.के. इंजीनियरिंग वर्क्स');
+  String get tagline => t(
+        'Industrial Erection, Piping & Structural Fabrication',
+        'इंडस्ट्रियल इरेक्शन, पाइपिंग और स्ट्रक्चरल फैब्रिकेशन',
+      );
+  String get loadingErp => t('Loading B.K. Engineering ERP...', 'बी.के. इंजीनियरिंग ERP लोड हो रहा है...');
+  String get retry => t('Retry', 'पुनः प्रयास करें');
+  String get cancel => t('Cancel', 'रद्द करें');
+  String get save => t('Save', 'सहेजें');
+  String get edit => t('Edit', 'संपादित करें');
+  String get remove => t('Remove', 'हटाएँ');
+  String get clear => t('Clear', 'साफ़ करें');
+  String get viewAll => t('View All', 'सभी देखें');
+  String get search => t('Search', 'खोजें');
+
+  // Navigation
+  String get navHome => t('Home', 'होम');
+  String get navAttendance => t('Attendance', 'उपस्थिति');
+  String get navInvoices => t('Invoices', 'इनवॉइस');
+  String get navOps => t('Site Ops', 'साइट कार्य');
+  String get navMore => t('More', 'मेनू');
+
+  String get titleAttendance => t('Daily Attendance', 'दैनिक उपस्थिति');
+  String get titleInvoices => t('Invoices & Billing', 'इनवॉइस और बिलिंग');
+  String get titleOps => t('Site Operations', 'साइट संचालन');
+  String get titleMore => t('Account & Menu', 'खाता और मेनू');
+  String get pressBackAgain => t('Press back again to exit app', 'बाहर निकलने के लिए फिर से बैक दबाएँ');
+
+  // Onboarding
+  String get skip => t('Skip', 'छोड़ें');
+  String get next => t('Next', 'आगे बढ़ें');
+  String get getStarted => t('Get Started', 'शुरू करें');
+  String get ob1Tag => t('Workforce Attendance', 'कर्मचारी उपस्थिति');
+  String get ob1Title => t('Mark Site Attendance in Seconds', 'सेकंडों में साइट की उपस्थिति लगाएँ');
+  String get ob1Sub => t(
+        'Record daily attendance, bulk mark all workers present, log overtime hours, and sync in real time with the Web ERP.',
+        'दैनिक उपस्थिति दर्ज करें, एक क्लिक में सभी को उपस्थित चिह्नित करें, ओवरटाइम जोड़ें और वेबसाइट के साथ रियल-टाइम सिंक करें।',
+      );
+  String get ob2Tag => t('Payroll & Certificates', 'वेतन और प्रमाण पत्र');
+  String get ob2Title => t('Instant Salary Slips & QR Certificates', 'तुरंत सैलरी स्लिप और QR सर्टिफिकेट');
+  String get ob2Sub => t(
+        'Calculate monthly wages from attendance logs and generate A4 PDFs with QR verification, ready to share on WhatsApp.',
+        'उपस्थिति के आधार पर मासिक वेतन की गणना करें और QR सत्यापन के साथ A4 PDF बनाकर WhatsApp पर शेयर करें।',
+      );
+  String get ob3Tag => t('Field Operations', 'साइट संचालन');
+  String get ob3Title => t('Site Materials, BOQ & Approvals', 'साइट सामग्री, माप और स्वीकृति');
+  String get ob3Sub => t(
+        'Submit material requests from site, log BOQ measurements, track expenses, and approve requests instantaneously.',
+        'साइट से सामग्री की माँग भेजें, BOQ माप दर्ज करें, खर्च ट्रैक करें और तुरंत स्वीकृति प्राप्त करें।',
+      );
+
+  // Auth / Login
+  String get signInTitle => t('Sign in to Mobile ERP', 'मोबाइल ERP में साइन इन करें');
+  String get signInSub => t('Synced in real-time with B.K. Engineering Web Portal', 'बी.के. इंजीनियरिंग वेब पोर्टल से रियल-टाइम सिंक');
+  String get emailLabel => t('Email Address', 'ईमेल पता');
+  String get enterEmail => t('Enter email', 'ईमेल दर्ज करें');
+  String get passwordLabel => t('Password', 'पासवर्ड');
+  String get enterPassword => t('Enter password', 'पासवर्ड दर्ज करें');
+  String get rememberPassword => t('Remember password', 'पासवर्ड याद रखें');
+  String get forgotPassword => t('Forgot password?', 'पासवर्ड भूल गए?');
+  String get signIn => t('Sign In', 'साइन इन करें');
+  String get resetPassword => t('Reset Password', 'पासवर्ड रीसेट करें');
+  String get resetPasswordSub => t('Enter your registered email to receive a password recovery link.', 'पासवर्ड रीसेट लिंक पाने के लिए अपना पंजीकृत ईमेल दर्ज करें।');
+  String get sendResetLink => t('Send Reset Link', 'रीसेट लिंक भेजें');
+  String get enterValidEmail => t('Enter a valid email', 'सही ईमेल दर्ज करें');
+  String get minPassword => t('Minimum 6 characters required', 'कम से कम 6 अक्षर का पासवर्ड डालें');
+
+  // Dashboard
+  String get welcome => t('Welcome', 'नमस्ते');
+  String get liveSync => t('Live Sync', 'लाइव सिंक');
+  String get admin => t('Admin', 'एडमिन');
+  String get siteManager => t('Site Mgr', 'साइट मैनेजर');
+  String get todaysAttendance => t("Today's Attendance", 'आज की उपस्थिति');
+  String get workersOnSite => t('Workers on site', 'साइट पर कर्मचारी');
+  String get activeSites => t('Active Sites', 'सक्रिय साइट्स');
+  String get erectionPiping => t('Erection & piping', 'इरेक्शन और पाइपिंग');
+  String get monthlyRevenue => t('Monthly Revenue', 'मासिक आय');
+  String get currentBilling => t('Current billing', 'वर्तमान बिलिंग');
+  String get pendingInvoices => t('Pending Invoices', 'बकाया इनवॉइस');
+  String get awaitingPayment => t('Awaiting payment', 'भुगतान बाकी');
+  String get quickActions => t('Quick Actions', 'त्वरित कार्य');
+  String get markAttendance => t('Mark Attendance', 'उपस्थिति लगाएँ');
+  String get salarySlips => t('Salary Slips', 'सैलरी स्लिप');
+  String get certificates => t('Certificates', 'प्रमाण पत्र');
+  String get employees => t('Employees', 'कर्मचारी');
+  String get pendingApprovals => t('Pending Approvals', 'लंबित स्वीकृतियाँ');
+  String get reject => t('Reject', 'अस्वीकार करें');
+  String get approve => t('Approve', 'स्वीकृत करें');
+  String get addSite => t('Add Site', 'साइट जोड़ें');
+  String get addNewSite => t('Add New Site', 'नई साइट जोड़ें');
+  String get siteName => t('Site Name *', 'साइट का नाम *');
+  String get location => t('Location', 'स्थान / पता');
+  String get contract => t('Contract', 'कॉन्ट्रैक्ट');
+  String get saveSite => t('Save Site', 'साइट सहेजें');
+  String get noSitesAdded => t('No sites added yet', 'अभी कोई साइट नहीं जुड़ी है');
+  String get tapAddSite => t('Tap Add Site to register your first location', 'पहली साइट जोड़ने के लिए साइट जोड़ें दबाएँ');
+
+  // Attendance
+  String get allPresent => t('All Present', 'सभी उपस्थित');
+  String get allSites => t('All Sites', 'सभी साइट्स');
+  String get searchName => t('Search name...', 'नाम खोजें...');
+  String get present => t('Present', 'उपस्थित');
+  String get absent => t('Absent', 'अनुपस्थित');
+  String get halfDay => t('Half Day', 'आधा दिन');
+  String get overtimeHours => t('Overtime Hours', 'ओवरटाइम घंटे');
+  String get offlinePending => t('offline updates pending', 'ऑफ़लाइन अपडेट सिंक बाकी');
+  String get syncNow => t('Sync Now', 'अभी सिंक करें');
+  String get noActiveWorkers => t('No active workers', 'कोई सक्रिय कर्मचारी नहीं');
+  String get addWorkersPrompt => t('Add workers in Employees Directory to mark attendance.', 'उपस्थिति लगाने के लिए कर्मचारी सूची में वर्कर जोड़ें।');
+  String get attendanceCleared => t('Attendance cleared', 'उपस्थिति हटा दी गई');
+
+  // Workers & Detail
+  String get employeesDirectory => t('Employees Directory', 'कर्मचारी सूची');
+  String get addWorker => t('Add Worker', 'कर्मचारी जोड़ें');
+  String get addEmployee => t('Add Employee', 'नया कर्मचारी जोड़ें');
+  String get fullName => t('Full Name', 'पूरा नाम');
+  String get designation => t('Designation (e.g. Welder, Fitter)', 'पद (जैसे वेल्डर, फिटर)');
+  String get phone => t('Phone Number', 'फ़ोन नंबर');
+  String get salaryType => t('Salary Type', 'वेतन प्रकार');
+  String get basicWage => t('Basic Wage (₹)', 'मूल वेतन (₹)');
+  String get saveEmployee => t('Save Employee', 'कर्मचारी सहेजें');
+  String get searchEmployees => t('Search employees...', 'कर्मचारी खोजें...');
+  String get earnedSalaryToday => t('Earned Salary (As of Today)', 'आज तक की अर्जित सैलरी');
+  String get overtime => t('Overtime', 'ओवरटाइम');
+  String get baseWageEarned => t('Base Wage Earned', 'कुल मूल वेतन');
+  String get overtimePay => t('Overtime Pay', 'ओवरटाइम वेतन');
+  String get generateSlipMonth => t('Generate Salary Slip for This Month', 'इस माह की सैलरी स्लिप बनाएँ');
+  String get employeeDetails => t('Employee Details', 'कर्मचारी विवरण');
+  String get editWorkerDetails => t('Edit Worker Details', 'कर्मचारी विवरण संपादित करें');
+  String get saveWorkerDetails => t('Save Worker Details', 'विवरण सहेजें');
+  String get workAttendanceLog => t('Work & Attendance Log', 'कार्य और उपस्थिति लॉग');
+  String get removeWorkerTitle => t('Remove Worker?', 'कर्मचारी हटाएँ?');
+
+  // Invoices
+  String get totalBilled => t('Total Billed', 'कुल बिलिंग');
+  String get pendingSettlement => t('Pending Settlement', 'बकाया भुगतान');
+  String get createInvoice => t('Create Invoice', 'इनवॉइस बनाएँ');
+  String get createGstInvoice => t('Create GST Invoice', 'GST इनवॉइस बनाएँ');
+  String get searchInvoices => t('Search invoice # or customer...', 'इनवॉइस नंबर या ग्राहक खोजें...');
+  String get pay => t('Pay', 'भुगतान');
+  String get recordPayment => t('Record Payment', 'भुगतान दर्ज करें');
+  String get amountReceived => t('Amount Received (₹)', 'प्राप्त राशि (₹)');
+  String get paymentMode => t('Payment Mode', 'भुगतान का तरीका');
+  String get savePayment => t('Save Payment', 'भुगतान सहेजें');
+  String get customerDetails => t('Customer Details', 'ग्राहक विवरण');
+  String get newCustomer => t('New Customer', 'नया ग्राहक');
+  String get selectCustomer => t('Select Customer', 'ग्राहक चुनें');
+  String get addItem => t('Add Item', 'आइटम जोड़ें');
+  String get lineItems => t('Line Items', 'आइटम सूची');
+  String get taxSummary => t('Tax & Total Summary', 'टैक्स और कुल योग');
+  String get grandTotal => t('Grand Total', 'कुल योग');
+  String get generateSaveInvoice => t('Generate & Save Invoice', 'इनवॉइस बनाएँ और सहेजें');
+
+  // Payroll & Certificates
+  String get newSlip => t('New Slip', 'नई स्लिप');
+  String get generateSalarySlip => t('Generate Salary Slip', 'सैलरी स्लिप बनाएँ');
+  String get markPaid => t('Mark Paid', 'भुगतान करें');
+  String get experienceCerts => t('Experience Certificates', 'अनुभव प्रमाण पत्र');
+  String get issueCert => t('Issue Cert', 'प्रमाण पत्र जारी करें');
+  String get issueExpCert => t('Issue Experience Certificate', 'अनुभव प्रमाण पत्र जारी करें');
+  String get currentlyWorking => t('Currently Working', 'वर्तमान में कार्यरत');
+  String get generateIssueCert => t('Generate & Issue Certificate', 'प्रमाण पत्र बनाएँ और जारी करें');
+
+  // Site Ops
+  String get tabMaterials => t('Materials', 'सामग्री');
+  String get tabMeasurements => t('Measurements', 'माप (BOQ)');
+  String get tabExpenses => t('Expenses', 'खर्च');
+  String get requestMaterial => t('Request Site Material', 'साइट सामग्री की माँग');
+  String get submitMaterialReq => t('Submit Material Request', 'सामग्री माँग भेजें');
+  String get logExpense => t('Log Expense', 'खर्च दर्ज करें');
+  String get saveExpense => t('Save Expense', 'खर्च सहेजें');
+
+  // More & Profile
+  String get workforceBilling => t('Workforce & Billing', 'कर्मचारी और बिलिंग');
+  String get preferencesAccount => t('Preferences & Account', 'सेटिंग्स और खाता');
+  String get darkMode => t('Dark Mode', 'डार्क मोड');
+  String get appLanguage => t('App Language', 'ऐप की भाषा');
+  String get appTour => t('App Tour & Onboarding', 'ऐप परिचय (Onboarding)');
+  String get appTourSub => t('View feature walkthrough', 'ऐप की जानकारी देखें');
+  String get signOut => t('Sign Out', 'लॉग आउट');
+  String get editProfile => t('Edit Profile', 'प्रोफ़ाइल संपादित करें');
+  String get saveChanges => t('Save Changes', 'बदलाव सहेजें');
+
+  // User Access & Roles
+  String get userAccess => t('User Access & Roles', 'यूज़र एक्सेस और रोल');
+  String get userAccessSub => t('Assign login email, password & role for supervisors', 'साइट मैनेजर/सुपरवाइजर को लॉगिन एक्सेस और रोल दें');
+  String get grantAccess => t('Grant Access', 'एक्सेस दें');
+  String get grantLoginAccess => t('Grant Login Access', 'नया लॉगिन एक्सेस दें');
+  String get selectRole => t('Assign Role', 'रोल चुनें');
+  String get roleSiteManager => t('Site Manager / Supervisor', 'साइट मैनेजर / सुपरवाइजर');
+  String get roleAdmin => t('Admin (Full Access)', 'एडमिन (पूर्ण अधिकार)');
+  String get searchUsers => t('Search users by name or email...', 'नाम या ईमेल से यूज़र खोजें...');
+  String get accessGranted => t('Login access granted!', 'लॉगिन एक्सेस सफलतापूर्वक दे दिया गया!');
+  String get activeStatus => t('Active', 'सक्रिय');
+  String get inactiveStatus => t('Inactive', 'निष्क्रिय');
+  String get removeUser => t('Remove Access', 'एक्सेस हटाएँ');
+  String get removeUserConfirm => t('Remove login access for this user?', 'क्या आप इस यूज़र का लॉगिन एक्सेस हटाना चाहते हैं?');
+
+  // Visual Help Banners
+  String get showGuide => t('Show Guide', 'गाइड देखें');
+  String get guideDashboardTitle => t('Quick Site Guide', 'त्वरित कार्य गाइड');
+  String get guideDashboardDesc => t(
+        'Mark daily attendance, add new sites, approve material requests, and view live ERP metrics in one tap.',
+        'दैनिक उपस्थिति लगाएँ, नई साइट जोड़ें, सामग्री माँग स्वीकृत करें और लाइव ERP डेटा एक टैप में देखें।',
+      );
+  String get guideAttendanceTitle => t('How to Mark Attendance', 'उपस्थिति कैसे लगाएँ?');
+  String get guideAttendanceDesc => t(
+        'Tap Green (P) = Present, Red (A) = Absent, Amber (H) = Half Day. Use + / - to add overtime hours.',
+        'हरा (P) = उपस्थित, लाल (A) = अनुपस्थित, पीला (H) = आधा दिन। ओवरटाइम के लिए + / - दबाएँ।',
+      );
+  String get guideInvoicesTitle => t('GST Billing & PDF Share', 'GST बिल और PDF शेयर');
+  String get guideInvoicesDesc => t(
+        'Tap "+ Create Invoice" to build an item-wise GST bill, record payments, and share A4 PDF on WhatsApp.',
+        '"+ नया इनवॉइस" दबाकर आइटम-वार GST बिल बनाएँ, भुगतान दर्ज करें और WhatsApp पर A4 PDF भेजें।',
+      );
+}

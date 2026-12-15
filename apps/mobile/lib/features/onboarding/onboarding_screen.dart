@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/config/app_config.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
 
@@ -17,32 +18,32 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageCtrl = PageController();
   int _page = 0;
 
-  static const _slides = [
-    _OnboardingSlide(
-      icon: Icons.how_to_reg_outlined,
-      accent: AppColors.success,
-      tag: 'Workforce Attendance',
-      title: 'Mark Site Attendance in Seconds',
-      subtitle:
-          'Record daily attendance, bulk mark all workers present, log overtime hours, and sync in real time with the Web ERP.',
-    ),
-    _OnboardingSlide(
-      icon: Icons.workspace_premium_outlined,
-      accent: AppColors.amber,
-      tag: 'Payroll & Certificates',
-      title: 'Instant Salary Slips & QR Certificates',
-      subtitle:
-          'Calculate monthly wages from attendance logs and generate A4 PDFs with QR verification, ready to share on WhatsApp.',
-    ),
-    _OnboardingSlide(
-      icon: Icons.engineering_outlined,
-      accent: AppColors.primaryDark,
-      tag: 'Field Operations',
-      title: 'Site Materials, BOQ & Approvals',
-      subtitle:
-          'Submit material requests from site, log BOQ measurements, track expenses, and approve requests instantaneously.',
-    ),
-  ];
+  List<_OnboardingSlide> _getSlides(AppStrings s) => [
+        _OnboardingSlide(
+          imagePath: 'assets/images/onboarding_attendance.jpg',
+          icon: Icons.how_to_reg_outlined,
+          accent: AppColors.success,
+          tag: s.ob1Tag,
+          title: s.ob1Title,
+          subtitle: s.ob1Sub,
+        ),
+        _OnboardingSlide(
+          imagePath: 'assets/images/onboarding_payroll.jpg',
+          icon: Icons.workspace_premium_outlined,
+          accent: AppColors.amber,
+          tag: s.ob2Tag,
+          title: s.ob2Title,
+          subtitle: s.ob2Sub,
+        ),
+        _OnboardingSlide(
+          imagePath: 'assets/images/onboarding_ops.jpg',
+          icon: Icons.engineering_outlined,
+          accent: AppColors.primaryDark,
+          tag: s.ob3Tag,
+          title: s.ob3Title,
+          subtitle: s.ob3Sub,
+        ),
+      ];
 
   @override
   void dispose() {
@@ -62,13 +63,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
-    final isLast = _page == _slides.length - 1;
+    final s = AppStrings(ref.watch(localeProvider));
+    final slides = _getSlides(s);
+    final isLast = _page == slides.length - 1;
 
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
-            // Top Bar with Logo & Skip
+            // Top Bar with Logo, Language Toggle & Skip
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
               child: Row(
@@ -98,9 +101,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       ),
                     ],
                   ),
-                  TextButton(
-                    onPressed: _finish,
-                    child: const Text('Skip'),
+                  Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => ref.read(localeProvider.notifier).toggle(),
+                        child: Text(s.isHi ? 'EN' : 'हिन्दी', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      TextButton(
+                        onPressed: _finish,
+                        child: Text(s.skip),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -110,44 +121,65 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             Expanded(
               child: PageView.builder(
                 controller: _pageCtrl,
-                itemCount: _slides.length,
+                itemCount: slides.length,
                 onPageChanged: (i) => setState(() => _page = i),
                 itemBuilder: (ctx, i) {
-                  final s = _slides[i];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 28),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 110,
-                          height: 110,
-                          decoration: BoxDecoration(
-                            color: s.accent.withValues(alpha: 0.12),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: s.accent.withValues(alpha: 0.28), width: 1.5),
+                  final sl = slides[i];
+                  final imgSize = (MediaQuery.sizeOf(ctx).width * 0.62).clamp(190.0, 260.0);
+                  return Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 8),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            width: imgSize,
+                            height: imgSize,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: sl.accent.withValues(alpha: 0.28),
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
+                                  blurRadius: 24,
+                                  offset: const Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(26.5),
+                              child: Image.asset(
+                                sl.imagePath,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  color: sl.accent.withValues(alpha: 0.12),
+                                  child: Icon(sl.icon, size: 64, color: sl.accent),
+                                ),
+                              ),
+                            ),
                           ),
-                          child: Icon(s.icon, size: 48, color: s.accent),
-                        ),
-                        const SizedBox(height: 28),
+                          const SizedBox(height: 24),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
                           decoration: BoxDecoration(
-                            color: s.accent.withValues(alpha: 0.1),
+                            color: sl.accent.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            s.tag,
+                            sl.tag,
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: s.accent,
+                              color: sl.accent,
                             ),
                           ),
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          s.title,
+                          sl.title,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
@@ -156,7 +188,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          s.subtitle,
+                          sl.subtitle,
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                                 color: muted,
@@ -164,6 +196,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                               ),
                         ),
                       ],
+                    ),
                     ),
                   );
                 },
@@ -178,7 +211,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(
-                      _slides.length,
+                      slides.length,
                       (i) => AnimatedContainer(
                         duration: const Duration(milliseconds: 220),
                         margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -205,7 +238,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                         );
                       }
                     },
-                    child: Text(isLast ? 'Get Started' : 'Next'),
+                    child: Text(isLast ? s.getStarted : s.next),
                   ),
                 ],
               ),
@@ -218,6 +251,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 }
 
 class _OnboardingSlide {
+  final String imagePath;
   final IconData icon;
   final Color accent;
   final String tag;
@@ -225,6 +259,7 @@ class _OnboardingSlide {
   final String subtitle;
 
   const _OnboardingSlide({
+    required this.imagePath,
     required this.icon,
     required this.accent,
     required this.tag,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -328,6 +329,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isAdmin = ref.watch(authProvider).user?.isAdmin ?? true;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
@@ -410,7 +412,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Earned Salary (As of Today)',
+                          s.earnedSalaryToday,
                           style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: muted),
                         ),
                         StatusBadge(
@@ -436,11 +438,11 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        _MiniStat(label: 'Present', val: '${stats.presentDays} d', color: AppColors.success),
+                        _MiniStat(label: s.present, val: '${stats.presentDays} d', color: AppColors.success),
                         const SizedBox(width: 8),
-                        _MiniStat(label: 'Absent', val: '${stats.absentDays} d', color: AppColors.danger),
+                        _MiniStat(label: s.absent, val: '${stats.absentDays} d', color: AppColors.danger),
                         const SizedBox(width: 8),
-                        _MiniStat(label: 'Overtime', val: '${stats.otHours.toStringAsFixed(1)} h', color: AppColors.amber),
+                        _MiniStat(label: s.overtime, val: '${stats.otHours.toStringAsFixed(1)} h', color: AppColors.amber),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -449,7 +451,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Base Wage Earned (${Formatters.inr(stats.dailyRate)}/day)', style: TextStyle(fontSize: 12.5, color: muted)),
+                        Text('${s.baseWageEarned} (${Formatters.inr(stats.dailyRate)}/d)', style: TextStyle(fontSize: 12.5, color: muted)),
                         Text(Formatters.inr(stats.earnedBase), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                       ],
                     ),
@@ -457,7 +459,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Overtime Pay', style: TextStyle(fontSize: 12.5, color: muted)),
+                        Text(s.overtimePay, style: TextStyle(fontSize: 12.5, color: muted)),
                         Text(Formatters.inr(stats.earnedOt), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                       ],
                     ),
@@ -465,7 +467,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                     FilledButton.icon(
                       onPressed: () => _generateSlipNow(stats),
                       icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                      label: const Text('Generate Salary Slip for This Month'),
+                      label: Text(s.generateSlipMonth),
                     ),
                   ],
                 ),
@@ -477,11 +479,11 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Employee Details', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Text(s.employeeDetails, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 TextButton.icon(
                   onPressed: _showEditWorkerSheet,
                   icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('Edit'),
+                  label: Text(s.edit),
                 ),
               ],
             ),
@@ -505,7 +507,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
             const SizedBox(height: 16),
 
             // WORK LOG / ATTENDANCE HISTORY
-            Text('Work & Attendance Log ($periodLabel)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            Text('${s.workAttendanceLog} ($periodLabel)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             if (_attendance.isEmpty)
               const Card(

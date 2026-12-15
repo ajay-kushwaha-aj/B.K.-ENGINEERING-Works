@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -234,6 +235,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
@@ -301,7 +303,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     icon: _saving
                         ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                         : const Icon(Icons.done_all, size: 17),
-                    label: const Text('All Present', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    label: Text(s.allPresent, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.success,
                       minimumSize: const Size(0, 38),
@@ -367,7 +369,16 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                   },
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              VisualHelpBanner(
+                imagePath: 'assets/images/onboarding_attendance.jpg',
+                title: s.guideAttendanceTitle,
+                description: s.guideAttendanceDesc,
+                accentColor: AppColors.success,
+                prefKey: 'attendance',
+                showGuideLabel: s.showGuide,
+              ),
+              const SizedBox(height: 10),
 
               // Site Filter & Search
               Row(
@@ -383,10 +394,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                         hintText: 'All Sites',
                       ),
                       items: [
-                        const DropdownMenuItem(value: '', child: Text('All Sites', overflow: TextOverflow.ellipsis)),
-                        ..._sites.map((s) => DropdownMenuItem(
-                              value: s['id'].toString(),
-                              child: Text(s['name']?.toString() ?? 'Site', overflow: TextOverflow.ellipsis),
+                        DropdownMenuItem(value: '', child: Text(s.allSites, overflow: TextOverflow.ellipsis)),
+                        ..._sites.map((st) => DropdownMenuItem(
+                              value: st['id'].toString(),
+                              child: Text(st['name']?.toString() ?? 'Site', overflow: TextOverflow.ellipsis),
                             )),
                       ],
                       onChanged: (v) {
@@ -400,11 +411,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     flex: 6,
                     child: TextField(
                       onChanged: (v) => setState(() => _search = v),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         isDense: true,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        hintText: 'Search name...',
-                        prefixIcon: Icon(Icons.search, size: 18),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        hintText: s.searchName,
+                        prefixIcon: const Icon(Icons.search, size: 18),
                       ),
                     ),
                   ),
@@ -415,11 +426,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               // Summary Pills
               Row(
                 children: [
-                  _SummaryCountPill(label: 'Present', count: presentCount, color: AppColors.success),
+                  _SummaryCountPill(label: s.present, count: presentCount, color: AppColors.success),
                   const SizedBox(width: 8),
-                  _SummaryCountPill(label: 'Absent', count: absentCount, color: AppColors.danger),
+                  _SummaryCountPill(label: s.absent, count: absentCount, color: AppColors.danger),
                   const SizedBox(width: 8),
-                  _SummaryCountPill(label: 'Half Day', count: halfDayCount, color: AppColors.amber),
+                  _SummaryCountPill(label: s.halfDay, count: halfDayCount, color: AppColors.amber),
                 ],
               ),
             ],
@@ -437,15 +448,15 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '$_pendingOfflineCount offline updates pending',
+                    '$_pendingOfflineCount ${s.offlinePending}',
                     style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.amber),
                   ),
                 ),
-                TextButton(onPressed: _flushOfflineQueue, child: const Text('Sync Now')),
+                TextButton(onPressed: _flushOfflineQueue, child: Text(s.syncNow)),
                 TextButton(
                   onPressed: _discardOfflineQueue,
                   style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                  child: const Text('Clear'),
+                  child: Text(s.clear),
                 ),
               ],
             ),
@@ -456,10 +467,10 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : filteredWorkers.isEmpty
-                  ? const EmptyStateView(
+                  ? EmptyStateView(
                       icon: Icons.engineering_outlined,
-                      title: 'No active workers',
-                      subtitle: 'Add workers in Employees Directory to mark attendance.',
+                      title: s.noActiveWorkers,
+                      subtitle: s.addWorkersPrompt,
                     )
                   : RefreshIndicator(
                       onRefresh: () => _loadSheet(),
@@ -513,7 +524,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                           TextButton.icon(
                                             onPressed: () => _clearWorkerAttendance(id),
                                             icon: const Icon(Icons.clear, size: 15),
-                                            label: const Text('Clear', style: TextStyle(fontSize: 12)),
+                                            label: Text(s.clear, style: const TextStyle(fontSize: 12)),
                                             style: TextButton.styleFrom(
                                               foregroundColor: muted,
                                               visualDensity: VisualDensity.compact,
@@ -529,7 +540,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                         Expanded(
                                           child: _ActionButton(
                                             icon: Icons.check_circle_outline,
-                                            label: 'Present',
+                                            label: s.present,
                                             selected: status == 'PRESENT',
                                             color: AppColors.success,
                                             onTap: () => _markWorker(id, 'PRESENT'),
@@ -539,7 +550,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                         Expanded(
                                           child: _ActionButton(
                                             icon: Icons.cancel_outlined,
-                                            label: 'Absent',
+                                            label: s.absent,
                                             selected: status == 'ABSENT',
                                             color: AppColors.danger,
                                             onTap: () => _markWorker(id, 'ABSENT'),
@@ -549,7 +560,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                         Expanded(
                                           child: _ActionButton(
                                             icon: Icons.timelapse_outlined,
-                                            label: 'Half Day',
+                                            label: s.halfDay,
                                             selected: status == 'HALF_DAY',
                                             color: AppColors.amber,
                                             onTap: () => _markWorker(id, 'HALF_DAY'),
@@ -574,9 +585,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                             children: [
                                               Icon(Icons.access_time, size: 17, color: muted),
                                               const SizedBox(width: 8),
-                                              const Text(
-                                                'Overtime Hours',
-                                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                              Text(
+                                                s.overtimeHours,
+                                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                                               ),
                                             ],
                                           ),

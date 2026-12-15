@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/pdf/pdf_generator.dart';
 import '../../core/realtime/realtime_service.dart';
@@ -226,15 +227,16 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Salary Slips')),
+      appBar: AppBar(title: Text(s.salarySlips)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showGenerateSheet,
         icon: const Icon(Icons.add),
-        label: const Text('New Slip'),
+        label: Text(s.newSlip),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -252,12 +254,12 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
                     itemCount: _slips.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (ctx, i) {
-                      final s = _slips[i] as Map<String, dynamic>;
-                      final worker = s['worker'] as Map<String, dynamic>? ?? {};
-                      final isPaid = s['paymentStatus'] == 'PAID';
-                      final netPay = num.tryParse(s['netPay']?.toString() ?? '0') ?? 0;
-                      final month = int.tryParse(s['month']?.toString() ?? '1') ?? 1;
-                      final year = int.tryParse(s['year']?.toString() ?? '2026') ?? 2026;
+                      final slip = _slips[i] as Map<String, dynamic>;
+                      final worker = slip['worker'] as Map<String, dynamic>? ?? {};
+                      final isPaid = slip['paymentStatus'] == 'PAID';
+                      final netPay = num.tryParse(slip['netPay']?.toString() ?? '0') ?? 0;
+                      final month = int.tryParse(slip['month']?.toString() ?? '1') ?? 1;
+                      final year = int.tryParse(slip['year']?.toString() ?? '2026') ?? 2026;
                       final period = DateFormat('MMM yyyy').format(DateTime(year, month));
 
                       return Card(
@@ -276,14 +278,14 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
                                     ),
                                   ),
                                   StatusBadge(
-                                    label: s['paymentStatus']?.toString() ?? 'UNPAID',
+                                    label: slip['paymentStatus']?.toString() ?? 'UNPAID',
                                     color: isPaid ? AppColors.success : AppColors.amber,
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${s['slipNumber'] ?? ''} • $period • ${s['daysPresent'] ?? 0}d present',
+                                '${slip['slipNumber'] ?? ''} • $period • ${slip['daysPresent'] ?? 0}d present',
                                 style: TextStyle(fontSize: 12, color: muted),
                               ),
                               const SizedBox(height: 12),
@@ -304,23 +306,23 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
                                     children: [
                                       if (!isPaid)
                                         TextButton(
-                                          onPressed: () => _markPaid(s['id'].toString()),
-                                          child: const Text('Mark Paid', style: TextStyle(fontSize: 12)),
+                                          onPressed: () => _markPaid(slip['id'].toString()),
+                                          child: Text(s.markPaid, style: const TextStyle(fontSize: 12)),
                                         ),
                                       IconButton(
                                         tooltip: 'Preview PDF',
                                         icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
                                         onPressed: () async {
-                                          final bytes = await PdfGenerator.buildSalarySlipPdf(s);
-                                          await PdfGenerator.previewAndShare(bytes, '${s['slipNumber'] ?? 'slip'}.pdf');
+                                          final bytes = await PdfGenerator.buildSalarySlipPdf(slip);
+                                          await PdfGenerator.previewAndShare(bytes, '${slip['slipNumber'] ?? 'slip'}.pdf');
                                         },
                                       ),
                                       IconButton(
                                         tooltip: 'Share PDF',
                                         icon: const Icon(Icons.share_outlined, size: 20),
                                         onPressed: () async {
-                                          final bytes = await PdfGenerator.buildSalarySlipPdf(s);
-                                          await PdfGenerator.shareDirect(bytes, '${s['slipNumber'] ?? 'slip'}.pdf');
+                                          final bytes = await PdfGenerator.buildSalarySlipPdf(slip);
+                                          await PdfGenerator.shareDirect(bytes, '${slip['slipNumber'] ?? 'slip'}.pdf');
                                         },
                                       ),
                                     ],

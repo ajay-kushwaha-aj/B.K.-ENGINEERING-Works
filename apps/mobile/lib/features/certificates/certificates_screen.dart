@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/pdf/pdf_generator.dart';
 import '../../core/realtime/realtime_service.dart';
@@ -178,15 +179,16 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings(ref.watch(localeProvider));
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Experience Certificates')),
+      appBar: AppBar(title: Text(s.experienceCerts)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _showIssueSheet,
         icon: const Icon(Icons.workspace_premium_outlined),
-        label: const Text('Issue Cert'),
+        label: Text(s.issueCert),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
