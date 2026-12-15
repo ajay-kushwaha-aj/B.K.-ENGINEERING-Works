@@ -39,7 +39,16 @@ jobs:
         run: flutter pub get
 
       - name: Build Release APK
-        run: flutter build apk --release
+        shell: bash
+        run: |
+          set +e
+          flutter build apk --release --no-pub 2>&1 | tee /tmp/apk-build.log
+          CODE=${PIPESTATUS[0]}
+          if [ $CODE -ne 0 ]; then
+            ERR_TAIL=$(tail -n 40 /tmp/apk-build.log | tr '\n' ' ')
+            echo "::error::APK Build Failed: $ERR_TAIL"
+            exit $CODE
+          fi
 
       - name: Rename APK for distribution
         run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/BK-Engineering-ERP.apk
