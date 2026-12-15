@@ -877,10 +877,17 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                           ),
                                         ),
                                         if (phone.isNotEmpty)
-                                          IconButton.filledTonal(
+                                          IconButton(
                                             onPressed: () => _callWorker(phone, s),
-                                            icon: const Icon(Icons.call_outlined, size: 19, color: AppColors.success),
                                             tooltip: s.callWorker,
+                                            style: IconButton.styleFrom(
+                                              backgroundColor: isDark ? const Color(0xFF064E3B) : const Color(0xFFECFDF5),
+                                              foregroundColor: isDark ? const Color(0xFF6EE7B7) : const Color(0xFF047857),
+                                              side: BorderSide(
+                                                color: isDark ? const Color(0xFF10B981) : const Color(0xFFA7F3D0),
+                                              ),
+                                            ),
+                                            icon: const Icon(Icons.call_outlined, size: 19),
                                           ),
                                         if (status != 'UNMARKED')
                                           IconButton(
