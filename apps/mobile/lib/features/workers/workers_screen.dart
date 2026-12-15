@@ -143,34 +143,6 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
     );
   }
 
-  Future<void> _removeWorker(Map<String, dynamic> w) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Remove Worker?'),
-        content: Text('Remove ${w['name']} from active workforce?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      await ref.read(apiClientProvider).delete('/api/workers/${w['id']}');
-      _loadWorkers(silent: true);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${w['name']} removed')));
-      }
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final s = AppStrings(ref.watch(localeProvider));
@@ -210,69 +182,75 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : filtered.isEmpty
-                    ? const EmptyStateView(
-                        icon: Icons.groups_outlined,
-                        title: 'No employees found',
-                        subtitle: 'Tap Add Worker to register a new employee.',
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () => _loadWorkers(),
-                        child: ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
-                          itemBuilder: (ctx, i) {
-                            final w = filtered[i];
-                            final active = w['status'] == 'ACTIVE';
-                            return Card(
-                              child: ListTile(
-                                onTap: () => context.push('/worker-detail', extra: w),
-                                leading: CircleAvatar(
-                                  backgroundColor: AppColors.primaryLight.withValues(alpha: 0.12),
-                                  child: Text(
-                                    (w['name']?.toString() ?? 'W').substring(0, 1).toUpperCase(),
-                                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                  : filtered.isEmpty
+                      ? EmptyStateView(
+                          icon: Icons.groups_outlined,
+                          title: s.t('No employees found', 'कोई कर्मचारी नहीं मिला'),
+                          subtitle: s.t('Tap Add Worker to register a new employee.', 'नया कर्मचारी जोड़ने के लिए "कर्मचारी जोड़ें" दबाएँ।'),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: () => _loadWorkers(),
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
+                            itemCount: filtered.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 10),
+                            itemBuilder: (ctx, i) {
+                              final w = filtered[i];
+                              final active = w['status'] == 'ACTIVE';
+                              final name = (w['name']?.toString() ?? 'Worker').trim();
+                              final photoUrl = (w['photo'] ?? w['avatar'] ?? '').toString().trim();
+
+                              return Card(
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                  onTap: () async {
+                                    await context.push('/worker-detail', extra: w);
+                                    if (mounted) _loadWorkers(silent: true);
+                                  },
+                                  leading: CircleAvatar(
+                                    radius: 22,
+                                    backgroundColor: AppColors.primaryLight.withValues(alpha: 0.14),
+                                    backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
+                                    child: photoUrl.isEmpty
+                                        ? Text(
+                                            (name.isNotEmpty ? name[0] : 'W').toUpperCase(),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 16,
+                                              color: AppColors.primaryDark,
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                  title: Text(
+                                    name,
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Padding(
+                                    padding: const EdgeInsets.only(top: 3),
+                                    child: Text(
+                                      (w['designation']?.toString() ?? 'Staff'),
+                                      style: TextStyle(fontSize: 13, color: muted),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      StatusBadge(
+                                        label: active ? s.activeStatus : s.inactiveStatus,
+                                        color: active ? AppColors.success : AppColors.danger,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(Icons.chevron_right, color: muted, size: 20),
+                                    ],
                                   ),
                                 ),
-                                title: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        w['name']?.toString() ?? 'Worker',
-                                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                                      ),
-                                    ),
-                                    StatusBadge(
-                                      label: w['status']?.toString() ?? 'ACTIVE',
-                                      color: active ? AppColors.success : AppColors.amber,
-                                    ),
-                                  ],
-                                ),
-                                subtitle: Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    '${w['designation'] ?? 'Staff'} • ${Formatters.inr(num.tryParse(w['basicSalary']?.toString() ?? '0') ?? 0)}/${w['salaryType'] ?? 'DAILY'}\nTap to view earned salary & edit',
-                                    style: TextStyle(fontSize: 12.5, color: muted),
-                                  ),
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (isAdmin)
-                                      IconButton(
-                                        icon: const Icon(Icons.delete_outline, color: AppColors.danger, size: 20),
-                                        tooltip: 'Remove Worker',
-                                        onPressed: () => _removeWorker(w as Map<String, dynamic>),
-                                      ),
-                                    Icon(Icons.chevron_right, color: muted),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
-                      ),
           ),
         ],
       ),

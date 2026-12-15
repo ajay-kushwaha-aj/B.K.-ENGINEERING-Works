@@ -294,20 +294,23 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
     );
   }
 
-  Future<void> _confirmRemoveWorker() async {
+  Future<void> _confirmRemoveWorker(AppStrings s) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Remove Worker?'),
+        title: Text(s.t('Remove Employee?', 'कर्मचारी हटाएँ?')),
         content: Text(
-          'Are you sure you want to remove ${_worker['name']}? If they have salary slips or certificates, they will be marked TERMINATED.',
+          s.t(
+            'Are you sure you want to remove ${_worker['name']}? If they have salary slips or certificates, they will be marked TERMINATED.',
+            'क्या आप वाकई ${_worker['name']} को हटाना चाहते हैं? यदि सैलरी स्लिप या सर्टिफिकेट मौजूद हैं, तो स्थिति TERMINATED हो जाएगी।',
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Remove'),
+            child: Text(s.remove),
           ),
         ],
       ),
@@ -319,7 +322,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
       if (mounted) {
         Navigator.pop(context, true);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_worker['name']} removed')),
+          SnackBar(content: Text(s.t('${_worker['name']} removed', '${_worker['name']} को हटा दिया गया'))),
         );
       }
     } catch (e) {
@@ -348,9 +351,9 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
           ),
           if (isAdmin)
             IconButton(
-              onPressed: _confirmRemoveWorker,
+              onPressed: () => _confirmRemoveWorker(s),
               icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-              tooltip: 'Remove Worker',
+              tooltip: s.remove,
             ),
         ],
       ),
@@ -500,6 +503,37 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                     _DetailRow(label: 'Address', value: _worker['address']?.toString() ?? '—'),
                     _DetailRow(label: 'Aadhar / PAN', value: '${_worker['aadharNumber'] ?? '—'} / ${_worker['panNumber'] ?? '—'}'),
                     _DetailRow(label: 'Bank / UPI', value: '${_worker['bankName'] ?? '—'} (${_worker['upiId'] ?? '—'})'),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _showEditWorkerSheet,
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: Text(s.edit),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 42),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                        if (isAdmin) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _confirmRemoveWorker(s),
+                              icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                              label: Text(s.remove, style: const TextStyle(color: AppColors.danger)),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 42),
+                                side: BorderSide(color: AppColors.danger.withValues(alpha: 0.45)),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
                 ),
               ),

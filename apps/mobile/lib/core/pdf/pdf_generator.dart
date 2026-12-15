@@ -399,7 +399,9 @@ class PdfGenerator {
     );
   }
 
-  // ─── 2. EXPERIENCE CERTIFICATE PDF (1:1 Match with experience-certificate-pdf.tsx Landscape) ─
+  static const PdfPageFormat certificatePageFormat = PdfPageFormat(780, 446, marginAll: 14);
+
+  // ─── 2. EXPERIENCE CERTIFICATE PDF (Exact Certificate Size, Zero Empty Space) ─
   static Future<Uint8List> buildCertificatePdf(Map<String, dynamic> cert) async {
     final doc = pw.Document();
     final logo = await _loadLogo();
@@ -424,8 +426,7 @@ class PdfGenerator {
 
     doc.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.a4.landscape,
-        margin: const pw.EdgeInsets.all(24),
+        pageFormat: certificatePageFormat,
         build: (ctx) => pw.Container(
           padding: const pw.EdgeInsets.all(5),
           decoration: pw.BoxDecoration(
@@ -433,7 +434,7 @@ class PdfGenerator {
             borderRadius: pw.BorderRadius.circular(8),
           ),
           child: pw.Container(
-            padding: const pw.EdgeInsets.all(16),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             decoration: pw.BoxDecoration(
               border: pw.Border.all(color: _gold, width: 1.5),
               borderRadius: pw.BorderRadius.circular(6),
@@ -445,7 +446,7 @@ class PdfGenerator {
                     child: pw.Center(
                       child: pw.Opacity(
                         opacity: 0.06,
-                        child: pw.SizedBox(width: 240, height: 240, child: pw.Image(logo, fit: pw.BoxFit.contain)),
+                        child: pw.SizedBox(width: 210, height: 210, child: pw.Image(logo, fit: pw.BoxFit.contain)),
                       ),
                     ),
                   ),
@@ -522,23 +523,39 @@ class PdfGenerator {
                       ),
                     ),
 
-                    // Body Paragraph
+                    // Body Paragraph (Employee Name Bold & Highlighted)
                     pw.Padding(
-                      padding: const pw.EdgeInsets.symmetric(horizontal: 12),
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 10),
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
-                          pw.Text(
-                            'This is to certify that Mr./Ms. $empName${fatherName != null && fatherName.isNotEmpty ? ' (S/o / D/o $fatherName)' : ''} was associated with ${AppConfig.companyName} in the capacity of "$desig" ($dept) from $joining to $relieving.',
-                            style: const pw.TextStyle(fontSize: 10, lineSpacing: 4, color: _slate800),
+                          pw.RichText(
                             textAlign: pw.TextAlign.justify,
+                            text: pw.TextSpan(
+                              style: const pw.TextStyle(fontSize: 10.5, lineSpacing: 4, color: _slate800),
+                              children: [
+                                const pw.TextSpan(text: 'This is to certify that '),
+                                pw.TextSpan(
+                                  text: 'Mr./Ms. $empName',
+                                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _navy, fontSize: 11),
+                                ),
+                                if (fatherName != null && fatherName.isNotEmpty)
+                                  pw.TextSpan(text: ' (S/o / D/o $fatherName)'),
+                                pw.TextSpan(text: ' was associated with ${AppConfig.companyName} in the capacity of '),
+                                pw.TextSpan(
+                                  text: '"$desig"',
+                                  style: pw.TextStyle(fontWeight: pw.FontWeight.bold, color: _slate900),
+                                ),
+                                pw.TextSpan(text: ' ($dept) from $joining to $relieving.'),
+                              ],
+                            ),
                           ),
                           pw.SizedBox(height: 8),
                           pw.Text(
                             cert['conductRemark']?.toString().isNotEmpty == true
                                 ? cert['conductRemark'].toString()
                                 : 'During their tenure with us, we found them sincere, hardworking, and technically sound in their assigned duties. We wish them every success in future endeavors.',
-                            style: const pw.TextStyle(fontSize: 9.5, lineSpacing: 4, color: _slate800),
+                            style: const pw.TextStyle(fontSize: 9.8, lineSpacing: 3.5, color: _slate800),
                             textAlign: pw.TextAlign.justify,
                           ),
                         ],
@@ -888,11 +905,24 @@ class PdfGenerator {
     );
   }
 
-  static Future<void> previewAndShare(Uint8List bytes, String filename) async {
-    await Printing.layoutPdf(onLayout: (_) async => bytes, name: filename);
+  static String _safePdfFilename(String filename) {
+    final cleaned = filename.trim().replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    return cleaned.isEmpty ? 'document.pdf' : cleaned;
+  }
+
+  static Future<void> previewAndShare(
+    Uint8List bytes,
+    String filename, {
+    PdfPageFormat format = PdfPageFormat.a4,
+  }) async {
+    await Printing.layoutPdf(
+      format: format,
+      onLayout: (_) async => bytes,
+      name: _safePdfFilename(filename),
+    );
   }
 
   static Future<void> shareDirect(Uint8List bytes, String filename) async {
-    await Printing.sharePdf(bytes: bytes, filename: filename);
+    await Printing.sharePdf(bytes: bytes, filename: _safePdfFilename(filename));
   }
 }

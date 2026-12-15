@@ -142,15 +142,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Center(
-                    child: Image.asset(
-                      'assets/logo.png',
-                      width: 132,
-                      height: 132,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.engineering,
-                        size: 64,
-                        color: AppColors.primaryLight,
+                    child: Container(
+                      padding: isDark ? const EdgeInsets.symmetric(horizontal: 18, vertical: 14) : EdgeInsets.zero,
+                      decoration: isDark
+                          ? BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: AppColors.darkBorder),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.26),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            )
+                          : null,
+                      child: Image.asset(
+                        'assets/logo.png',
+                        width: 132,
+                        height: 132,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.engineering,
+                          size: 64,
+                          color: AppColors.primaryLight,
+                        ),
                       ),
                     ),
                   ),

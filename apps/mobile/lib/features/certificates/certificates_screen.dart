@@ -57,7 +57,22 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
     }
   }
 
-  Future<void> _showIssueSheet() async {
+  String _calcDuration(DateTime from, DateTime to) {
+    if (to.isBefore(from)) return '';
+    int months = (to.year - from.year) * 12 + (to.month - from.month);
+    if (to.day < from.day) months--;
+    if (months <= 0) {
+      final days = to.difference(from).inDays.clamp(1, 31);
+      return '$days Days';
+    }
+    final yrs = months ~/ 12;
+    final rem = months % 12;
+    if (yrs > 0 && rem > 0) return '$yrs Year${yrs > 1 ? 's' : ''} $rem Month${rem > 1 ? 's' : ''}';
+    if (yrs > 0) return '$yrs Year${yrs > 1 ? 's' : ''}';
+    return '$rem Month${rem > 1 ? 's' : ''}';
+  }
+
+  Future<void> _showIssueSheet(AppStrings s) async {
     String serial = 'BK/${DateTime.now().year}/0001';
     try {
       final api = ref.read(apiClientProvider);
@@ -68,14 +83,15 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
     } catch (_) {}
 
     if (!mounted) return;
-    String? selectedWorkerId = _workers.isNotEmpty ? _workers.first['id'].toString() : null;
-    final nameCtrl = TextEditingController(text: _workers.isNotEmpty ? _workers.first['name']?.toString() ?? '' : '');
-    final desigCtrl = TextEditingController(text: _workers.isNotEmpty ? _workers.first['designation']?.toString() ?? '' : '');
-    final deptCtrl = TextEditingController(text: 'Fabrication & Erection');
-    final durationCtrl = TextEditingController(text: '1 Year 6 Months');
-    final joinCtrl = TextEditingController(text: DateFormat('yyyy-MM-dd').format(DateTime.now().subtract(const Duration(days: 365))));
-    final relCtrl = TextEditingController(text: DateFormat('yyyy-MM-dd').format(DateTime.now()));
+    String? selectedWorkerId;
+    final nameCtrl = TextEditingController();
+    final desigCtrl = TextEditingController();
+    final deptCtrl = TextEditingController();
+    DateTime joiningDate = DateTime.now().subtract(const Duration(days: 365));
+    DateTime relievingDate = DateTime.now();
     bool currentlyWorking = false;
+    final durationCtrl = TextEditingController(text: _calcDuration(joiningDate, relievingDate));
+    bool saving = false;
 
     showModalBottomSheet(
       context: context,
@@ -88,86 +104,246 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Issue Experience Certificate', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                Text('Serial: $serial', style: const TextStyle(fontSize: 12, color: AppColors.amber, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        s.issueExpCert,
+                        style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.amber.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        serial,
+                        style: const TextStyle(fontSize: 12, color: AppColors.amber, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
                 if (_workers.isNotEmpty) ...[
-                  DropdownButtonFormField<String>(
+                  DropdownButtonFormField<String?>(
                     initialValue: selectedWorkerId,
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Select Employee'),
-                    items: _workers
-                        .map((w) => DropdownMenuItem(
-                              value: w['id'].toString(),
-                              child: Text('${w['name']} (${w['designation']})', overflow: TextOverflow.ellipsis),
-                            ))
-                        .toList(),
+                    decoration: InputDecoration(
+                      labelText: s.t('Select Employee (Optional)', 'कर्मचारी चुनें (वैकल्पिक)'),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    ),
+                    items: [
+                      DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text(s.t('Enter manually / New name', 'मैनुअल नाम लिखें'), overflow: TextOverflow.ellipsis),
+                      ),
+                      ..._workers.map((w) => DropdownMenuItem<String?>(
+                            value: w['id'].toString(),
+                            child: Text('${w['name']} (${w['designation'] ?? ''})', overflow: TextOverflow.ellipsis),
+                          )),
+                    ],
                     onChanged: (v) {
-                      if (v == null) return;
-                      final w = _workers.firstWhere((e) => e['id'].toString() == v);
                       setModal(() {
                         selectedWorkerId = v;
-                        nameCtrl.text = w['name']?.toString() ?? '';
-                        desigCtrl.text = w['designation']?.toString() ?? '';
-                        if (w['joiningDate'] != null) {
-                          joinCtrl.text = w['joiningDate'].toString().substring(0, 10);
+                        if (v == null) {
+                          nameCtrl.clear();
+                          desigCtrl.clear();
+                        } else {
+                          final w = _workers.firstWhere((e) => e['id'].toString() == v);
+                          nameCtrl.text = w['name']?.toString() ?? '';
+                          desigCtrl.text = w['designation']?.toString() ?? '';
+                          if (w['joiningDate'] != null) {
+                            final parsed = DateTime.tryParse(w['joiningDate'].toString());
+                            if (parsed != null) {
+                              joiningDate = parsed;
+                              durationCtrl.text = _calcDuration(
+                                joiningDate,
+                                currentlyWorking ? DateTime.now() : relievingDate,
+                              );
+                            }
+                          }
                         }
                       });
                     },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                 ],
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Employee Name')),
-                const SizedBox(height: 10),
+
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(
+                    labelText: '${s.fullName} *',
+                    hintText: s.t('e.g. Rajesh Kumar', 'उदा. राजेश कुमार'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  ),
+                ),
+                const SizedBox(height: 14),
+
                 Row(
                   children: [
-                    Expanded(child: TextField(controller: desigCtrl, decoration: const InputDecoration(labelText: 'Designation'))),
-                    const SizedBox(width: 8),
-                    Expanded(child: TextField(controller: deptCtrl, decoration: const InputDecoration(labelText: 'Department'))),
+                    Expanded(
+                      child: TextField(
+                        controller: desigCtrl,
+                        decoration: InputDecoration(
+                          labelText: '${s.designation} *',
+                          hintText: s.t('e.g. Welder / Fitter', 'उदा. वेल्डर / फिटर'),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: deptCtrl,
+                        decoration: InputDecoration(
+                          labelText: s.t('Department', 'विभाग'),
+                          hintText: 'Fabrication & Erection',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(child: TextField(controller: joinCtrl, decoration: const InputDecoration(labelText: 'Joining (YYYY-MM-DD)'))),
-                    const SizedBox(width: 8),
-                    if (!currentlyWorking)
-                      Expanded(child: TextField(controller: relCtrl, decoration: const InputDecoration(labelText: 'Relieving (YYYY-MM-DD)'))),
-                  ],
-                ),
+
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Currently Working', style: TextStyle(fontSize: 13)),
+                  title: Text(s.currentlyWorking, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   value: currentlyWorking,
-                  onChanged: (v) => setModal(() => currentlyWorking = v),
+                  onChanged: (v) => setModal(() {
+                    currentlyWorking = v;
+                    durationCtrl.text = _calcDuration(
+                      joiningDate,
+                      currentlyWorking ? DateTime.now() : relievingDate,
+                    );
+                  }),
                 ),
-                TextField(controller: durationCtrl, decoration: const InputDecoration(labelText: 'Work Duration (e.g. 2 Years)')),
-                const SizedBox(height: 16),
+                const SizedBox(height: 6),
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () async {
+                          final picked = await showDatePicker(
+                            context: ctx,
+                            initialDate: joiningDate,
+                            firstDate: DateTime(2005),
+                            lastDate: DateTime.now(),
+                          );
+                          if (picked != null) {
+                            setModal(() {
+                              joiningDate = picked;
+                              durationCtrl.text = _calcDuration(
+                                joiningDate,
+                                currentlyWorking ? DateTime.now() : relievingDate,
+                              );
+                            });
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: InputDecorator(
+                          decoration: InputDecoration(
+                            labelText: s.t('Joining Date', 'जॉइनिंग दिनांक'),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                            suffixIcon: const Icon(Icons.calendar_today_outlined, size: 17),
+                          ),
+                          child: Text(
+                            DateFormat('dd MMM yyyy').format(joiningDate),
+                            style: const TextStyle(fontSize: 13.5),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!currentlyWorking) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: relievingDate.isBefore(joiningDate) ? joiningDate : relievingDate,
+                              firstDate: joiningDate,
+                              lastDate: DateTime(2035),
+                            );
+                            if (picked != null) {
+                              setModal(() {
+                                relievingDate = picked;
+                                durationCtrl.text = _calcDuration(joiningDate, relievingDate);
+                              });
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: s.t('Relieving Date', 'कार्यमुक्ति दिनांक'),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                              suffixIcon: const Icon(Icons.calendar_today_outlined, size: 17),
+                            ),
+                            child: Text(
+                              DateFormat('dd MMM yyyy').format(relievingDate),
+                              style: const TextStyle(fontSize: 13.5),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 14),
+
+                TextField(
+                  controller: durationCtrl,
+                  decoration: InputDecoration(
+                    labelText: s.t('Work Duration', 'कुल कार्य अवधि'),
+                    hintText: s.t('e.g. 1 Year 6 Months', 'उदा. 1 Year 6 Months'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                  ),
+                ),
+                const SizedBox(height: 18),
+
                 FilledButton(
-                  onPressed: () async {
-                    if (nameCtrl.text.trim().isEmpty || desigCtrl.text.trim().isEmpty) return;
-                    try {
-                      final api = ref.read(apiClientProvider);
-                      await api.post('/api/certificates', data: {
-                        'certificateNo': serial,
-                        if (selectedWorkerId != null) 'workerId': selectedWorkerId,
-                        'employeeName': nameCtrl.text.trim(),
-                        'designation': desigCtrl.text.trim(),
-                        'department': deptCtrl.text.trim(),
-                        'joiningDate': joinCtrl.text.trim(),
-                        if (!currentlyWorking) 'relievingDate': relCtrl.text.trim(),
-                        'isCurrentlyWorking': currentlyWorking,
-                        'workDuration': durationCtrl.text.trim(),
-                        'signatoryName': 'Birendra Kumar Singh',
-                        'signatoryDesignation': 'Authorised Signatory',
-                      });
-                      if (ctx.mounted) Navigator.pop(ctx);
-                      _loadData(silent: true);
-                    } catch (e) {
-                      if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
-                    }
-                  },
-                  child: const Text('Generate & Issue Certificate'),
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          if (nameCtrl.text.trim().isEmpty || desigCtrl.text.trim().isEmpty) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text(s.t('Please enter Employee Name and Designation', 'कृपया कर्मचारी का नाम और पद दर्ज करें'))),
+                            );
+                            return;
+                          }
+                          setModal(() => saving = true);
+                          try {
+                            final api = ref.read(apiClientProvider);
+                            await api.post('/api/certificates', data: {
+                              'certificateNo': serial,
+                              if (selectedWorkerId != null) 'workerId': selectedWorkerId,
+                              'employeeName': nameCtrl.text.trim(),
+                              'designation': desigCtrl.text.trim(),
+                              'department': deptCtrl.text.trim().isEmpty ? 'Fabrication & Erection' : deptCtrl.text.trim(),
+                              'joiningDate': DateFormat('yyyy-MM-dd').format(joiningDate),
+                              if (!currentlyWorking) 'relievingDate': DateFormat('yyyy-MM-dd').format(relievingDate),
+                              'isCurrentlyWorking': currentlyWorking,
+                              'workDuration': durationCtrl.text.trim(),
+                              'signatoryName': 'Birendra Kumar Singh',
+                              'signatoryDesignation': 'Authorised Signatory',
+                            });
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            _loadData(silent: true);
+                          } catch (e) {
+                            setModal(() => saving = false);
+                            messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(s.generateIssueCert),
                 ),
               ],
             ),
@@ -186,7 +362,7 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(s.experienceCerts)),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showIssueSheet,
+        onPressed: () => _showIssueSheet(s),
         icon: const Icon(Icons.workspace_premium_outlined),
         label: Text(s.issueCert),
       ),
@@ -195,16 +371,16 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
           : _certs.isEmpty
               ? EmptyStateView(
                   icon: Icons.workspace_premium_outlined,
-                  title: 'No certificates issued',
-                  subtitle: 'Tap Issue Cert to generate a QR-verified experience certificate.',
-                  action: FilledButton(onPressed: _showIssueSheet, child: const Text('Issue Certificate')),
+                  title: s.t('No certificates issued', 'कोई प्रमाण पत्र जारी नहीं हुआ'),
+                  subtitle: s.t('Tap Issue Cert to generate a QR-verified experience certificate.', 'QR सत्यापित अनुभव प्रमाण पत्र बनाने के लिए "सर्टिफिकेट बनाएँ" दबाएँ।'),
+                  action: FilledButton(onPressed: () => _showIssueSheet(s), child: Text(s.issueCert)),
                 )
               : RefreshIndicator(
                   onRefresh: () => _loadData(),
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
                     itemCount: _certs.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (ctx, i) {
                       final c = _certs[i] as Map<String, dynamic>;
                       return Card(
@@ -243,19 +419,33 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: 'Preview & Print',
+                                tooltip: s.t('Preview & Print', 'देखें और डाउनलोड करें'),
                                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
                                 onPressed: () async {
-                                  final bytes = await PdfGenerator.buildCertificatePdf(c);
-                                  await PdfGenerator.previewAndShare(bytes, '${c['certificateNo'] ?? 'cert'}.pdf');
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    final bytes = await PdfGenerator.buildCertificatePdf(c);
+                                    await PdfGenerator.previewAndShare(
+                                      bytes,
+                                      '${c['certificateNo'] ?? 'cert'}.pdf',
+                                      format: PdfGenerator.certificatePageFormat,
+                                    );
+                                  } catch (e) {
+                                    messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                                  }
                                 },
                               ),
                               IconButton(
-                                tooltip: 'Share',
+                                tooltip: s.t('Share PDF', 'PDF शेयर करें'),
                                 icon: const Icon(Icons.share_outlined, size: 20),
                                 onPressed: () async {
-                                  final bytes = await PdfGenerator.buildCertificatePdf(c);
-                                  await PdfGenerator.shareDirect(bytes, '${c['certificateNo'] ?? 'cert'}.pdf');
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    final bytes = await PdfGenerator.buildCertificatePdf(c);
+                                    await PdfGenerator.shareDirect(bytes, '${c['certificateNo'] ?? 'cert'}.pdf');
+                                  } catch (e) {
+                                    messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                                  }
                                 },
                               ),
                             ],

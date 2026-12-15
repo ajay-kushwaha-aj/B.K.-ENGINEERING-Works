@@ -5,60 +5,97 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_config.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/in_app_tour.dart';
 import '../../core/widgets/industrial_widgets.dart';
 import '../auth/auth_provider.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
 
-  void _showEditProfileSheet(BuildContext context, WidgetRef ref, UserProfile? user) {
+  void _showEditProfileSheet(BuildContext context, WidgetRef ref, UserProfile? user, AppStrings s) {
     if (user == null) return;
     final nameCtrl = TextEditingController(text: user.name);
     final phoneCtrl = TextEditingController(text: user.phone ?? '');
+    bool saving = false;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Edit Profile', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 14),
-            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Name')),
-            const SizedBox(height: 12),
-            TextField(
-              controller: phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone Number'),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                try {
-                  await Supabase.instance.client.from('User').update({
-                    'name': nameCtrl.text.trim(),
-                    'phone': phoneCtrl.text.trim(),
-                    'updatedAt': DateTime.now().toIso8601String(),
-                  }).eq('id', user.id);
-                  await ref.read(authProvider.notifier).refreshProfile(user.email);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  messenger.showSnackBar(const SnackBar(content: Text('Profile updated')));
-                } catch (e) {
-                  if (ctx.mounted) {
-                    messenger.showSnackBar(SnackBar(content: Text(e.toString())));
-                  }
-                }
-              },
-              child: const Text('Save Changes'),
-            ),
-          ],
+      useRootNavigator: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(s.editProfile, style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  labelText: s.fullName,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: s.phone,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (nameCtrl.text.trim().isEmpty) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        setModal(() => saving = true);
+                        try {
+                          await Supabase.instance.client
+                              .from('User')
+                              .update({
+                                'name': nameCtrl.text.trim(),
+                                'phone': phoneCtrl.text.trim(),
+                                'updatedAt': DateTime.now().toIso8601String(),
+                              })
+                              .eq('id', user.id)
+                              .timeout(const Duration(seconds: 12));
+                          await ref.read(authProvider.notifier).refreshProfile(user.email);
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          if (ctx.mounted) {
+                            Navigator.of(ctx, rootNavigator: true).pop();
+                          }
+                          messenger.showSnackBar(
+                            SnackBar(content: Text(s.t('Profile updated', 'प्रोफ़ाइल अपडेट हो गई'))),
+                          );
+                        } catch (e) {
+                          if (ctx.mounted) setModal(() => saving = false);
+                          messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                        }
+                      },
+                child: saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(s.saveChanges),
+              ),
+            ],
+          ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      Future.delayed(const Duration(milliseconds: 400), () {
+        nameCtrl.dispose();
+        phoneCtrl.dispose();
+      });
+    });
   }
 
   @override
@@ -111,9 +148,9 @@ class MoreScreen extends ConsumerWidget {
                       ),
                     ),
                     IconButton.filledTonal(
-                      onPressed: () => _showEditProfileSheet(context, ref, user),
+                      onPressed: () => _showEditProfileSheet(context, ref, user, s),
                       icon: const Icon(Icons.edit_outlined, size: 18),
-                      tooltip: 'Edit Profile',
+                      tooltip: s.editProfile,
                     ),
                   ],
                 ),
@@ -137,60 +174,72 @@ class MoreScreen extends ConsumerWidget {
         const SizedBox(height: 20),
 
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Text(
             s.workforceBilling,
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: muted),
           ),
         ),
-        Card(
-          child: Column(
-            children: [
-              _MenuTile(
-                icon: Icons.groups_outlined,
-                color: Colors.indigo,
-                title: s.employeesDirectory,
-                subtitle: s.t('Manage workers, wages & status', 'कर्मचारी, वेतन और स्थिति प्रबंधित करें'),
-                onTap: () => context.push('/workers'),
+        LayoutBuilder(
+          builder: (ctx, constraints) {
+            final boxW = (constraints.maxWidth - 12) / 2;
+            final tiles = <Widget>[
+              SizedBox(
+                width: boxW,
+                child: _BoxyMenuCard(
+                  icon: Icons.groups_outlined,
+                  color: Colors.indigo,
+                  title: s.employeesDirectory,
+                  subtitle: s.t('Workers & wages', 'कर्मचारी और वेतन'),
+                  onTap: () => context.push('/workers'),
+                ),
               ),
-              const Divider(height: 1),
-              _MenuTile(
-                icon: Icons.workspace_premium_outlined,
-                color: AppColors.amber,
-                title: s.experienceCerts,
-                subtitle: s.t('Issue QR-verified A4 certificates', 'QR सत्यापित A4 प्रमाण पत्र बनाएँ'),
-                onTap: () => context.push('/certificates'),
+              SizedBox(
+                width: boxW,
+                child: _BoxyMenuCard(
+                  icon: Icons.workspace_premium_outlined,
+                  color: AppColors.amber,
+                  title: s.experienceCerts,
+                  subtitle: s.t('QR A4 certificates', 'QR प्रमाण पत्र'),
+                  onTap: () => context.push('/certificates'),
+                ),
               ),
               if (isAdmin) ...[
-                const Divider(height: 1),
-                _MenuTile(
-                  icon: Icons.payments_outlined,
-                  color: AppColors.primaryDark,
-                  title: s.salarySlips,
-                  subtitle: s.t('Generate monthly slips & mark paid', 'मासिक सैलरी स्लिप बनाएँ और भुगतान दर्ज करें'),
-                  onTap: () => context.push('/payroll'),
+                SizedBox(
+                  width: boxW,
+                  child: _BoxyMenuCard(
+                    icon: Icons.payments_outlined,
+                    color: AppColors.primaryDark,
+                    title: s.salarySlips,
+                    subtitle: s.t('Monthly payroll', 'मासिक सैलरी स्लिप'),
+                    onTap: () => context.push('/payroll'),
+                  ),
                 ),
-                const Divider(height: 1),
-                _MenuTile(
-                  icon: Icons.manage_accounts_outlined,
-                  color: AppColors.success,
-                  title: s.userAccess,
-                  subtitle: s.userAccessSub,
-                  onTap: () => context.push('/user-access'),
+                SizedBox(
+                  width: boxW,
+                  child: _BoxyMenuCard(
+                    icon: Icons.manage_accounts_outlined,
+                    color: AppColors.success,
+                    title: s.userAccess,
+                    subtitle: s.t('Roles & logins', 'रोल और लॉगिन'),
+                    onTap: () => context.push('/user-access'),
+                  ),
                 ),
               ],
-            ],
-          ),
+            ];
+            return Wrap(spacing: 12, runSpacing: 12, children: tiles);
+          },
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
 
         Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 8),
+          padding: const EdgeInsets.only(left: 4, bottom: 10),
           child: Text(
             s.preferencesAccount,
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: muted),
           ),
         ),
+        // Boxy Preference Toggles
         Card(
           child: Column(
             children: [
@@ -234,53 +283,84 @@ class MoreScreen extends ConsumerWidget {
                 value: isDark,
                 onChanged: (_) => ref.read(themeModeProvider.notifier).toggle(),
               ),
-              const Divider(height: 1),
-              _MenuTile(
-                icon: Icons.auto_stories_outlined,
-                color: AppColors.success,
-                title: s.appTour,
-                subtitle: s.appTourSub,
-                onTap: () => context.push('/onboarding'),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.danger.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(Icons.logout, size: 19, color: AppColors.danger),
-                ),
-                title: Text(
-                  s.signOut,
-                  style: const TextStyle(color: AppColors.danger, fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-                onTap: () => ref.read(authProvider.notifier).signOut(),
-              ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (ctx, constraints) {
+            final boxW = (constraints.maxWidth - 12) / 2;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                SizedBox(
+                  width: boxW,
+                  child: _BoxyMenuCard(
+                    icon: Icons.auto_stories_outlined,
+                    color: AppColors.success,
+                    title: s.appTour,
+                    subtitle: s.appTourSub,
+                    onTap: () {
+                      context.go('/dashboard');
+                      ref.read(inAppTourVisibleProvider.notifier).state = true;
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: boxW,
+                  child: _BoxyMenuCard(
+                    icon: Icons.info_outline_rounded,
+                    color: primary,
+                    title: s.aboutApp,
+                    subtitle: s.aboutAppSub,
+                    onTap: () => context.push('/about'),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: InkWell(
+            onTap: () => ref.read(authProvider.notifier).signOut(),
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.logout, size: 19, color: AppColors.danger),
+                  const SizedBox(width: 8),
+                  Text(
+                    s.signOut,
+                    style: const TextStyle(color: AppColors.danger, fontSize: 15, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 22),
         Text(
-          '${AppConfig.companyName} • Mobile ERP v1.0',
+          '${AppConfig.companyName} • Mobile ERP ${AppConfig.appVersion}',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: muted),
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: muted),
         ),
       ],
     );
   }
 }
 
-class _MenuTile extends StatelessWidget {
+class _BoxyMenuCard extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
-  const _MenuTile({
+  const _BoxyMenuCard({
     required this.icon,
     required this.color,
     required this.title,
@@ -293,20 +373,48 @@ class _MenuTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
 
-    return ListTile(
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, size: 21, color: color),
+                  ),
+                  Icon(Icons.arrow_forward_ios_rounded, size: 14, color: muted),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, color: muted, height: 1.3),
+              ),
+            ],
+          ),
         ),
-        child: Icon(icon, size: 19, color: color),
       ),
-      title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-      subtitle: Text(subtitle, style: TextStyle(fontSize: 12.5, color: muted)),
-      trailing: Icon(Icons.chevron_right, color: muted),
-      onTap: onTap,
     );
   }
 }

@@ -253,4 +253,41 @@ class AppStrings {
         'Tap "+ Create Invoice" to build an item-wise GST bill, record payments, and share A4 PDF on WhatsApp.',
         '"+ नया इनवॉइस" दबाकर आइटम-वार GST बिल बनाएँ, भुगतान दर्ज करें और WhatsApp पर A4 PDF भेजें।',
       );
+
+  // First-Install Interactive App Tour
+  String get tourDone => t('Got It', 'समझ गया');
+  String get tourBack => t('Back', 'पीछे');
+  String tourStep(int current, int total) => t('Step $current of $total', 'चरण $current / $total');
+
+  String get tour1Title => t('Welcome to Home Dashboard', 'होम डैशबोर्ड में स्वागत है');
+  String get tour1Desc => t(
+        'See live attendance counts, active sites, monthly billing, quick actions, and pending approvals in one glance.',
+        'यहाँ से आज की उपस्थिति, सक्रिय साइटें, मासिक बिलिंग, त्वरित कार्य और पेंडिंग स्वीकृतियाँ एक नज़र में देखें।',
+      );
+  String get tour2Title => t('Mark Daily Attendance', 'दैनिक उपस्थिति लगाएँ');
+  String get tour2Desc => t(
+        'Tap here to mark workers Present (P), Absent (A), Half Day (H), or add overtime — synced live with the web.',
+        'यहाँ से एक टैप में वर्कर को उपस्थित (P), अनुपस्थित (A), आधा दिन (H) और ओवरटाइम दर्ज करें — वेबसाइट के साथ लाइव सिंक।',
+      );
+  String get tour3Title => t('GST Invoices & Billing', 'GST इनवॉइस और बिलिंग');
+  String get tour3Desc => t(
+        'Create item-wise GST Tax Invoices, track payments, and share professional A4 PDFs directly on WhatsApp.',
+        'आइटम-वार GST बिल बनाएँ, भुगतान दर्ज करें और सीधे WhatsApp पर A4 PDF शेयर करें।',
+      );
+  String get tour4Title => t('Site Operations & Materials', 'साइट कार्य और सामग्री');
+  String get tour4Desc => t(
+        'Submit site material requests, log BOQ measurements, and record daily site expenses anytime.',
+        'साइट से सामग्री की माँग भेजें, BOQ माप दर्ज करें और दैनिक साइट खर्च यहीं से ट्रैक करें।',
+      );
+  String get tour5Title => t('Menu, Payroll & User Access', 'मेनू, वेतन और यूज़र एक्सेस');
+  String get tour5Desc => t(
+        'Add workers, generate Salary Slips & QR Certificates, switch language (Hindi/EN), or grant supervisor login access.',
+        'कर्मचारी जोड़ें, सैलरी स्लिप व QR सर्टिफिकेट बनाएँ, भाषा (हिन्दी/EN) बदलें और सुपरवाइजर को लॉगिन एक्सेस दें।',
+      );
+
+  // About App
+  String get aboutApp => t('About App', 'ऐप के बारे में');
+  String get aboutAppSub => t('Version & developer info', 'वर्जन और डेवलपर जानकारी');
+  String get designedByLabel => t('Designed & Developed by', 'डिज़ाइन एवं डेवलप');
+  String get versionLabel => t('Version', 'वर्जन');
 }

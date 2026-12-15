@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../core/config/app_config.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../auth/auth_provider.dart';
@@ -77,39 +76,46 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+                            ),
+                          ),
+                          child: ClipOval(
+                            child: Image.asset('assets/logo.png', fit: BoxFit.contain),
                           ),
                         ),
-                        child: ClipOval(
-                          child: Image.asset('assets/logo.png', fit: BoxFit.contain),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            s.appTitle,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        AppConfig.companyName,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       TextButton(
                         onPressed: () => ref.read(localeProvider.notifier).toggle(),
                         child: Text(s.isHi ? 'EN' : 'हिन्दी', style: const TextStyle(fontWeight: FontWeight.w700)),
                       ),
-                      TextButton(
+                      TextButton.icon(
                         onPressed: _finish,
-                        child: Text(s.skip),
+                        icon: const Icon(Icons.close, size: 16),
+                        label: Text(s.skip),
                       ),
                     ],
                   ),

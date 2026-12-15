@@ -1,7 +1,7 @@
 name: bk_engineering_erp
 description: "B.K. Engineering Works — Mobile ERP & Field Operations App"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.3+1
 
 environment:
   sdk: ^3.14.0
@@ -21,6 +21,7 @@ dependencies:
   printing: ^5.13.4
   path_provider: ^2.1.5
   qr_flutter: ^4.1.0
+  url_launcher: ^6.3.1
 
 dev_dependencies:
   flutter_test:
