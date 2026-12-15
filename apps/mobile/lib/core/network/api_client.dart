@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -242,9 +241,8 @@ class ApiClient {
         final email = (body['email'] ?? '').toString().trim().toLowerCase();
         final name = (body['name'] ?? '').toString().trim();
         final password = (body['password'] ?? '').toString();
-        final phone = body['phone']?.toString().trim();
+        final phone = body['phone']?.toString().trim() ?? '';
         final role = body['role']?.toString() == 'ADMIN' ? 'ADMIN' : 'SITE_MANAGER';
-        final createdById = body['createdById']?.toString();
 
         if (email.isEmpty || !email.contains('@')) {
           throw ApiException('Valid email is required');
@@ -256,66 +254,14 @@ class ApiClient {
           throw ApiException('Password must be at least 6 characters');
         }
 
-        final existing = await _sb.from('User').select('id').ilike('email', email).maybeSingle();
-        if (existing != null) {
-          throw ApiException('User already exists with this email');
-        }
-
-        String userId = _newId();
-        bool confirmationRequired = false;
-        try {
-          final dio = Dio(BaseOptions(
-            connectTimeout: const Duration(seconds: 15),
-            receiveTimeout: const Duration(seconds: 15),
-          ));
-          final res = await dio.post(
-            '${AppConfig.supabaseUrl}/auth/v1/signup',
-            options: Options(headers: {
-              'apikey': AppConfig.supabaseAnonKey,
-              'Content-Type': 'application/json',
-            }),
-            data: {
-              'email': email,
-              'password': password,
-              'data': {
-                'name': name,
-                if (phone != null && phone.isNotEmpty) 'phone': phone,
-              },
-            },
-          );
-          final resMap = res.data is Map ? Map<String, dynamic>.from(res.data as Map) : <String, dynamic>{};
-          final sbUser = resMap['user'] is Map ? Map<String, dynamic>.from(resMap['user'] as Map) : resMap;
-          if (sbUser['id'] != null) {
-            userId = sbUser['id'].toString();
-          }
-          confirmationRequired = resMap['session'] == null && sbUser['email_confirmed_at'] == null;
-        } on DioException catch (e) {
-          final errData = e.response?.data;
-          final msg = errData is Map
-              ? (errData['msg'] ?? errData['message'] ?? errData['error_description'] ?? e.message).toString()
-              : (e.message ?? 'Auth signup failed');
-          // If already registered in Supabase Auth, still allow linking ERP profile; otherwise fail cleanly
-          if (!msg.toLowerCase().contains('already registered')) {
-            throw ApiException(msg);
-          }
-        }
-
-        final inserted = await _sb.from('User').insert({
-          'id': userId,
-          'email': email,
-          'name': name,
-          if (phone != null && phone.isNotEmpty) 'phone': phone,
-          'role': role,
-          'status': 'ACTIVE',
-          if (createdById != null && createdById.isNotEmpty) 'createdById': createdById,
-          'createdAt': nowIso,
-          'updatedAt': nowIso,
-        }).select().single();
-
-        return {
-          ...Map<String, dynamic>.from(inserted),
-          'confirmationRequired': confirmationRequired,
-        };
+        final res = await _sb.rpc('erp_admin_upsert_user', params: {
+          'p_email': email,
+          'p_password': password,
+          'p_name': name,
+          'p_phone': phone,
+          'p_role': role,
+        });
+        return Map<String, dynamic>.from(res as Map);
       }
 
       if (path == '/api/sites') {
@@ -647,6 +593,14 @@ class ApiClient {
 
       if (path.startsWith('/api/users/')) {
         final id = path.split('/').last;
+        if (body['status'] != null) {
+          await _sb.rpc('erp_admin_set_user_status', params: {
+            'p_user_id': id,
+            'p_status': body['status'].toString(),
+          });
+        }
+        body.remove('status');
+        if (body.isEmpty) return {'id': id, 'success': true};
         body['updatedAt'] = nowIso;
         return await _sb.from('User').update(body).eq('id', id).select().single();
       }

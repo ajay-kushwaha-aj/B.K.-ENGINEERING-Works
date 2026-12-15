@@ -207,6 +207,85 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
     }
   }
 
+  void _showSetPasswordSheet(Map<String, dynamic> user, AppStrings s) {
+    final passCtrl = TextEditingController();
+    bool obscure = true;
+    bool saving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                s.t('Set / Reset Password', 'नया पासवर्ड सेट करें'),
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${user['name']} (${user['email']})',
+                style: TextStyle(fontSize: 12.5, color: Theme.of(ctx).hintColor),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: passCtrl,
+                obscureText: obscure,
+                decoration: InputDecoration(
+                  labelText: '${s.passwordLabel} *',
+                  hintText: s.enterPassword,
+                  prefixIcon: const Icon(Icons.lock_outline, size: 19),
+                  suffixIcon: IconButton(
+                    icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 19),
+                    onPressed: () => setSheet(() => obscure = !obscure),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        if (passCtrl.text.length < 6) {
+                          messenger.showSnackBar(SnackBar(content: Text(s.minPassword)));
+                          return;
+                        }
+                        setSheet(() => saving = true);
+                        try {
+                          await ref.read(apiClientProvider).post('/api/users', data: {
+                            'name': (user['name'] ?? 'User').toString(),
+                            'email': (user['email'] ?? '').toString(),
+                            'password': passCtrl.text,
+                            'phone': (user['phone'] ?? '').toString(),
+                            'role': (user['role'] ?? 'SITE_MANAGER').toString(),
+                          });
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          messenger.showSnackBar(
+                            SnackBar(content: Text(s.t('Password updated! User can log in now.', 'पासवर्ड अपडेट हो गया! यूज़र अब लॉगिन कर सकते हैं।'))),
+                          );
+                          _load();
+                        } catch (e) {
+                          setSheet(() => saving = false);
+                          messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                        }
+                      },
+                child: saving
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : Text(s.save),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleRole(Map<String, dynamic> user) async {
     final currentRole = (user['role'] ?? 'SITE_MANAGER').toString();
     final nextRole = currentRole == 'ADMIN' ? 'SITE_MANAGER' : 'ADMIN';
@@ -372,31 +451,55 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                                               label: isAdminRole ? s.admin : s.siteManager,
                                               color: isAdminRole ? primary : AppColors.amber,
                                             ),
-                                            const Spacer(),
-                                            if (!isSelf) ...[
-                                              TextButton(
-                                                onPressed: () => _toggleRole(u),
-                                                child: Text(
-                                                  isAdminRole ? s.siteManager : s.admin,
-                                                  style: const TextStyle(fontSize: 12),
-                                                ),
-                                              ),
-                                              TextButton(
-                                                onPressed: () => _toggleStatus(u),
-                                                child: Text(
-                                                  isActive ? s.inactiveStatus : s.activeStatus,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: isActive ? AppColors.amber : AppColors.success,
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Wrap(
+                                                alignment: WrapAlignment.end,
+                                                crossAxisAlignment: WrapCrossAlignment.center,
+                                                spacing: 2,
+                                                children: [
+                                                  IconButton(
+                                                    onPressed: () => _showSetPasswordSheet(u, s),
+                                                    icon: Icon(Icons.key_outlined, size: 19, color: primary),
+                                                    tooltip: s.t('Set Password', 'पासवर्ड बदलें'),
+                                                    visualDensity: VisualDensity.compact,
                                                   ),
-                                                ),
+                                                  if (!isSelf) ...[
+                                                    TextButton(
+                                                      onPressed: () => _toggleRole(u),
+                                                      style: TextButton.styleFrom(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                                                        visualDensity: VisualDensity.compact,
+                                                      ),
+                                                      child: Text(
+                                                        isAdminRole ? s.siteManager : s.admin,
+                                                        style: const TextStyle(fontSize: 12),
+                                                      ),
+                                                    ),
+                                                    TextButton(
+                                                      onPressed: () => _toggleStatus(u),
+                                                      style: TextButton.styleFrom(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                                                        visualDensity: VisualDensity.compact,
+                                                      ),
+                                                      child: Text(
+                                                        isActive ? s.inactiveStatus : s.activeStatus,
+                                                        style: TextStyle(
+                                                          fontSize: 12,
+                                                          color: isActive ? AppColors.amber : AppColors.success,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      onPressed: () => _deleteUser(u, s),
+                                                      icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
+                                                      tooltip: s.removeUser,
+                                                      visualDensity: VisualDensity.compact,
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
-                                              IconButton(
-                                                onPressed: () => _deleteUser(u, s),
-                                                icon: const Icon(Icons.delete_outline, size: 19, color: AppColors.danger),
-                                                tooltip: s.removeUser,
-                                              ),
-                                            ],
+                                            ),
                                           ],
                                         ),
                                       ],
