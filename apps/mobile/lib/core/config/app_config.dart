@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 class AppConfig {
-  static const String appVersion = 'v1.0.4 (Build 2)';
+  static const String appVersion = 'v1.0.5 (Build 3)';
   static const String developerName = 'Ajay Kushwaha';
   static const String developerUrl = 'https://ajaykushwaha.me';
   static const String companyName = 'B.K. Engineering Works';

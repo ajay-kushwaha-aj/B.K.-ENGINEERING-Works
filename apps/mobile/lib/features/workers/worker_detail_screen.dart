@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/india_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
@@ -127,6 +128,31 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
       earnedOt: earnedOt,
       totalEarned: totalEarned,
     );
+  }
+
+  String _cleanStr(dynamic v) {
+    final s = (v ?? '').toString().trim();
+    return s.isEmpty ? '—' : s;
+  }
+
+  String _bankSummary() {
+    final bank = (_worker['bankName'] ?? '').toString().trim();
+    final acc = (_worker['bankAccount'] ?? '').toString().trim();
+    final upi = (_worker['upiId'] ?? '').toString().trim();
+    final parts = <String>[];
+    if (bank.isNotEmpty) parts.add(bank);
+    if (acc.isNotEmpty) parts.add('A/C: $acc');
+    if (upi.isNotEmpty) parts.add('UPI: $upi');
+    return parts.isEmpty ? '—' : parts.join(' • ');
+  }
+
+  Future<void> _callWorker(String phone) async {
+    final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleaned.isEmpty) return;
+    final uri = Uri.parse('tel:$cleaned');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
   }
 
   double get _totalUnsettledAdvance {
@@ -607,11 +633,11 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
             ),
             const SizedBox(height: 16),
 
-            // COMPLETE WORKER PROFILE DETAILS
+            // COMPLETE WORKER PROFILE DETAILS (Clean & User-Friendly)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(s.employeeDetails, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Text(s.employeeDetails, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
                 TextButton.icon(
                   onPressed: _showEditWorkerSheet,
                   icon: const Icon(Icons.edit_outlined, size: 16),
@@ -623,59 +649,194 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _DetailRow(label: 'Designation', value: _worker['designation']?.toString() ?? '—'),
-                    _DetailRow(label: 'Site', value: _worker['site']?['name']?.toString() ?? s.unassigned),
-                    _DetailRow(label: 'Department', value: _worker['department']?.toString() ?? '—'),
-                    _DetailRow(label: "Father's Name", value: _worker['fatherName']?.toString() ?? '—'),
-                    _DetailRow(label: 'Phone', value: _worker['phone']?.toString() ?? '—'),
-                    _DetailRow(label: 'Basic Rate', value: '${Formatters.inr(num.tryParse(_worker['basicSalary']?.toString() ?? '0') ?? 0)} (${_worker['salaryType']})'),
-                    _DetailRow(label: 'Address', value: _worker['address']?.toString() ?? '—'),
-                    _DetailRow(label: 'Aadhar / PAN', value: '${_worker['aadharNumber'] ?? '—'} / ${_worker['panNumber'] ?? '—'}'),
-                    _DetailRow(label: 'Bank / UPI', value: '${_worker['bankName'] ?? '—'} (${_worker['upiId'] ?? '—'})'),
-                    const SizedBox(height: 14),
+                    // Profile Summary Header inside Card
                     Row(
                       children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _showEditWorkerSheet,
-                            icon: const Icon(Icons.edit_outlined, size: 18),
-                            label: Text(s.edit),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 42),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: primary.withValues(alpha: 0.14),
+                          child: Text(
+                            (_worker['name']?.toString().trim().isNotEmpty == true
+                                    ? _worker['name'].toString().trim()[0]
+                                    : 'W')
+                                .toUpperCase(),
+                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: primary),
                           ),
                         ),
-                        if (isAdmin) ...[
-                          const SizedBox(width: 10),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _cleanStr(_worker['name']),
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 3),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    _cleanStr(_worker['designation']),
+                                    style: TextStyle(fontSize: 12.5, color: muted, fontWeight: FontWeight.w600),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.amber.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      _worker['site']?['name']?.toString() ?? s.unassigned,
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.amber),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        if ((_worker['phone'] ?? '').toString().trim().isNotEmpty)
+                          IconButton.filledTonal(
+                            onPressed: () => _callWorker(_worker['phone'].toString()),
+                            icon: const Icon(Icons.call_outlined, size: 19, color: AppColors.success),
+                            tooltip: s.callWorker,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+
+                    // Work & Personal Info
+                    _DetailRow(
+                      icon: Icons.badge_outlined,
+                      label: s.t('Department', 'विभाग'),
+                      value: _cleanStr(_worker['department']),
+                    ),
+                    _DetailRow(
+                      icon: Icons.person_outline,
+                      label: s.t("Father's Name", 'पिता का नाम'),
+                      value: _cleanStr(_worker['fatherName']),
+                    ),
+                    _DetailRow(
+                      icon: Icons.phone_outlined,
+                      label: s.phone,
+                      value: _cleanStr(_worker['phone']),
+                    ),
+                    _DetailRow(
+                      icon: Icons.currency_rupee,
+                      label: s.t('Basic Rate', 'मूल वेतन'),
+                      value: '${Formatters.inr(num.tryParse(_worker['basicSalary']?.toString() ?? '0') ?? 0)} (${_cleanStr(_worker['salaryType'])})',
+                    ),
+                    _DetailRow(
+                      icon: Icons.home_outlined,
+                      label: s.t('Address', 'पता'),
+                      value: _cleanStr(_worker['address']),
+                    ),
+
+                    const SizedBox(height: 8),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+                    Text(
+                      s.t('Identity & Banking', 'पहचान और बैंक'),
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: muted, letterSpacing: 0.4),
+                    ),
+                    const SizedBox(height: 6),
+                    _DetailRow(
+                      icon: Icons.credit_card_outlined,
+                      label: s.t('Aadhar No.', 'आधार नं.'),
+                      value: _cleanStr(_worker['aadharNumber']),
+                    ),
+                    _DetailRow(
+                      icon: Icons.assignment_ind_outlined,
+                      label: s.t('PAN No.', 'पैन नं.'),
+                      value: _cleanStr(_worker['panNumber']),
+                    ),
+                    _DetailRow(
+                      icon: Icons.account_balance_outlined,
+                      label: s.t('Bank / UPI', 'बैंक / UPI'),
+                      value: _bankSummary(),
+                    ),
+
+                    const SizedBox(height: 16),
+                    if (isAdmin)
+                      Row(
+                        children: [
                           Expanded(
-                            child: OutlinedButton.icon(
+                            child: OutlinedButton(
                               onPressed: () => _showTransferSiteSheet(s),
-                              icon: const Icon(Icons.swap_horiz_outlined, size: 18),
-                              label: Text(s.transferSite),
                               style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 42),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                minimumSize: const Size(0, 46),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.swap_horiz_outlined, size: 18),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      s.transferSite,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 12),
                           Expanded(
-                            child: OutlinedButton.icon(
+                            child: OutlinedButton(
                               onPressed: () => _confirmRemoveWorker(s),
-                              icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
-                              label: Text(s.remove, style: const TextStyle(color: AppColors.danger)),
                               style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(0, 42),
+                                minimumSize: const Size(0, 46),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
                                 side: BorderSide(color: AppColors.danger.withValues(alpha: 0.45)),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                foregroundColor: AppColors.danger,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      s.remove,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.danger),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ],
-                      ],
-                    ),
+                      )
+                    else
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _showEditWorkerSheet,
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: Text(s.edit, maxLines: 1, softWrap: false),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 46),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -773,21 +934,29 @@ class _MiniStat extends StatelessWidget {
 }
 
 class _DetailRow extends StatelessWidget {
+  final IconData? icon;
   final String label;
   final String value;
 
-  const _DetailRow({required this.label, required this.value});
+  const _DetailRow({this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 110, child: Text(label, style: TextStyle(fontSize: 13, color: muted))),
+          if (icon != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 1, right: 8),
+              child: Icon(icon, size: 16, color: muted),
+            ),
+          ],
+          SizedBox(width: 96, child: Text(label, style: TextStyle(fontSize: 13, color: muted))),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               value.isEmpty ? '—' : value,

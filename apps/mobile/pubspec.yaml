@@ -1,7 +1,7 @@
 name: bk_engineering_erp
 description: "B.K. Engineering Works — Mobile ERP & Field Operations App"
 publish_to: 'none'
-version: 1.0.4+2
+version: 1.0.5+3
 
 environment:
   sdk: ^3.14.0

@@ -25,6 +25,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   DateTime _selectedDate = DateTime.now();
   String _selectedSiteId = '';
   String _selectedShift = 'DAY'; // DAY | NIGHT
+  String _statusFilter = 'ALL'; // ALL | PRESENT | ABSENT | HALF_DAY | UNMARKED
   String _search = '';
   List<dynamic> _sites = [];
   List<dynamic> _workers = [];
@@ -458,8 +459,31 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
     final primary = isDark ? AppColors.primaryDark : AppColors.primaryLight;
 
-    final filteredWorkers = _workers.where((w) {
+    final siteWorkers = _workers.where((w) {
       if (_selectedSiteId.isNotEmpty && w['siteId']?.toString() != _selectedSiteId) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    final presentCount = siteWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'PRESENT').length;
+    final absentCount = siteWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'ABSENT').length;
+    final halfDayCount = siteWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'HALF_DAY').length;
+
+    // Assign #1, #2, ... serial numbers to Present workers for instant physical headcount check
+    final Map<String, int> presentSerialMap = {};
+    int pSeq = 1;
+    for (final w in siteWorkers) {
+      final wid = w['id'].toString();
+      if (_records[wid]?['status'] == 'PRESENT') {
+        presentSerialMap[wid] = pSeq++;
+      }
+    }
+
+    final filteredWorkers = siteWorkers.where((w) {
+      final wid = w['id'].toString();
+      final st = _records[wid]?['status']?.toString() ?? 'UNMARKED';
+      if (_statusFilter != 'ALL' && st != _statusFilter) {
         return false;
       }
       if (_search.trim().isEmpty) return true;
@@ -467,10 +491,6 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       return (w['name']?.toString().toLowerCase().contains(q) ?? false) ||
           (w['designation']?.toString().toLowerCase().contains(q) ?? false);
     }).toList();
-
-    final presentCount = filteredWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'PRESENT').length;
-    final absentCount = filteredWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'ABSENT').length;
-    final halfDayCount = filteredWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'HALF_DAY').length;
 
     final siteDropdownValue = _sites.any((e) => e['id'].toString() == _selectedSiteId)
         ? _selectedSiteId
@@ -667,13 +687,73 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 ),
               ),
               const SizedBox(height: 10),
+              // Live Present Headcount Banner + Tappable Filter Pills
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.success.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.success.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.groups_outlined, size: 18, color: AppColors.success),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        s.t(
+                          'Present Count: $presentCount / ${siteWorkers.length}',
+                          'कुल हाज़िर: $presentCount / ${siteWorkers.length} लोग',
+                        ),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.success),
+                      ),
+                    ),
+                    if (_statusFilter != 'ALL')
+                      InkWell(
+                        onTap: () => setState(() => _statusFilter = 'ALL'),
+                        child: Text(
+                          s.t('Show All', 'सभी दिखाएँ'),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.primaryDark),
+                        ),
+                      )
+                    else if (presentCount > 0)
+                      InkWell(
+                        onTap: () => setState(() => _statusFilter = 'PRESENT'),
+                        child: Text(
+                          s.t('Verify List', 'गिनती देखें'),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.success),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
               Row(
                 children: [
-                  _SummaryCountPill(label: s.present, count: presentCount, color: AppColors.success),
+                  _SummaryCountPill(
+                    label: s.present,
+                    count: presentCount,
+                    color: AppColors.success,
+                    selected: _statusFilter == 'PRESENT',
+                    onTap: () => setState(() => _statusFilter = _statusFilter == 'PRESENT' ? 'ALL' : 'PRESENT'),
+                  ),
                   const SizedBox(width: 8),
-                  _SummaryCountPill(label: s.absent, count: absentCount, color: AppColors.danger),
+                  _SummaryCountPill(
+                    label: s.absent,
+                    count: absentCount,
+                    color: AppColors.danger,
+                    selected: _statusFilter == 'ABSENT',
+                    onTap: () => setState(() => _statusFilter = _statusFilter == 'ABSENT' ? 'ALL' : 'ABSENT'),
+                  ),
                   const SizedBox(width: 8),
-                  _SummaryCountPill(label: s.halfDay, count: halfDayCount, color: AppColors.amber),
+                  _SummaryCountPill(
+                    label: s.halfDay,
+                    count: halfDayCount,
+                    color: AppColors.amber,
+                    selected: _statusFilter == 'HALF_DAY',
+                    onTap: () => setState(() => _statusFilter = _statusFilter == 'HALF_DAY' ? 'ALL' : 'HALF_DAY'),
+                  ),
                 ],
               ),
             ],
@@ -737,6 +817,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                           final phone = (w['phone'] ?? '').toString().trim();
                           final rec = _records[id];
                           final status = rec?['status']?.toString() ?? 'UNMARKED';
+                          final presentSerial = presentSerialMap[id];
                           final ot = (rec?['overtimeHours'] as num?)?.toDouble() ?? 0.0;
 
                           return RepaintBoundary(
@@ -761,9 +842,30 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text(
-                                                w['name']?.toString() ?? 'Worker',
-                                                style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w700),
+                                              Row(
+                                                children: [
+                                                  Flexible(
+                                                    child: Text(
+                                                      w['name']?.toString() ?? 'Worker',
+                                                      style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w700),
+                                                      overflow: TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  if (presentSerial != null) ...[
+                                                    const SizedBox(width: 8),
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors.success,
+                                                        borderRadius: BorderRadius.circular(8),
+                                                      ),
+                                                      child: Text(
+                                                        '#$presentSerial',
+                                                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Colors.white),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
@@ -952,8 +1054,14 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     children: [
                       Text(
                         _hasUnsavedChanges
-                            ? s.t('$_unsavedCount unsaved changes', '$_unsavedCount बदलाव सेव बाकी')
-                            : s.t('All attendance saved', 'हाज़िरी सेव है'),
+                            ? s.t(
+                                'Present: $presentCount/${siteWorkers.length} • $_unsavedCount unsaved',
+                                'हाज़िर: $presentCount/${siteWorkers.length} • $_unsavedCount सेव बाकी',
+                              )
+                            : s.t(
+                                'Present: $presentCount/${siteWorkers.length} • Saved',
+                                'हाज़िर: $presentCount/${siteWorkers.length} • सेव है',
+                              ),
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -1001,28 +1109,46 @@ class _SummaryCountPill extends StatelessWidget {
   final String label;
   final int count;
   final Color color;
+  final bool selected;
+  final VoidCallback? onTap;
 
-  const _SummaryCountPill({required this.label, required this.count, required this.color});
+  const _SummaryCountPill({
+    required this.label,
+    required this.count,
+    required this.color,
+    this.selected = false,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.25)),
-        ),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text('$count', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
-              const SizedBox(width: 5),
-              Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
-            ],
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          decoration: BoxDecoration(
+            color: selected ? color : color.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? color : color.withValues(alpha: 0.28), width: selected ? 1.5 : 1),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '$count',
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: selected ? Colors.white : color),
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : color),
+                ),
+              ],
+            ),
           ),
         ),
       ),
