@@ -103,7 +103,33 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
     final allowCtrl = TextEditingController();
     final bonusCtrl = TextEditingController();
     final deductCtrl = TextEditingController();
+    List<String> unsettledAdvIds = [];
+    String deductionNote = '';
+    bool advInitialized = false;
     bool saving = false;
+
+    Future<void> loadWorkerAdvances(String wId, StateSetter setModal) async {
+      try {
+        final res = await ref.read(apiClientProvider).get('/api/advances', query: {
+          'workerId': wId,
+          'month': month,
+          'year': year,
+          'unsettledOnly': true,
+        });
+        final list = res is List ? res : <dynamic>[];
+        double totalAdv = 0;
+        final ids = <String>[];
+        for (final a in list) {
+          totalAdv += (num.tryParse(a['amount']?.toString() ?? '0') ?? 0).toDouble();
+          if (a['id'] != null) ids.add(a['id'].toString());
+        }
+        setModal(() {
+          unsettledAdvIds = ids;
+          deductCtrl.text = totalAdv > 0 ? totalAdv.toStringAsFixed(0) : '';
+          deductionNote = totalAdv > 0 ? 'Kharchi/Advance: ${Formatters.inr(totalAdv)}' : '';
+        });
+      } catch (_) {}
+    }
 
     double computeNetPay() {
       final basic = double.tryParse(basicCtrl.text) ?? 0;
@@ -121,6 +147,10 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) {
+          if (!advInitialized) {
+            advInitialized = true;
+            Future.microtask(() => loadWorkerAdvances(selectedWorkerId, setModal));
+          }
           final netPayPreview = computeNetPay();
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
           final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
@@ -164,6 +194,7 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
                         selectedWorkerId = v;
                         basicCtrl.text = (w['basicSalary'] ?? 0).toString();
                       });
+                      loadWorkerAdvances(v, setModal);
                     },
                   ),
                   const SizedBox(height: 12),
@@ -184,7 +215,10 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
                               child: Text(DateFormat('MMMM').format(DateTime(2026, i + 1))),
                             ),
                           ),
-                          onChanged: (v) => setModal(() => month = v ?? month),
+                          onChanged: (v) {
+                            setModal(() => month = v ?? month);
+                            loadWorkerAdvances(selectedWorkerId, setModal);
+                          },
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -319,7 +353,10 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     onChanged: (_) => setModal(() {}),
                     decoration: InputDecoration(
-                      labelText: s.t('Deductions / Advance (₹)', 'कटौती / एडवांस (₹)'),
+                      labelText: s.t('Deductions / Advance (₹)', 'कटौती / खर्ची एडवांस (₹)'),
+                      helperText: deductionNote.isNotEmpty
+                          ? s.t('Auto-filled: $deductionNote', 'खर्ची अपने-आप जोड़ी गई: $deductionNote')
+                          : null,
                       hintText: '0',
                       contentPadding: fieldPad,
                     ),
@@ -381,6 +418,8 @@ class _SalarySlipsScreenState extends ConsumerState<SalarySlipsScreen> {
                                 'allowances': allow,
                                 'bonus': bonus,
                                 'deductions': deduct,
+                                if (deductionNote.isNotEmpty) 'deductionNotes': deductionNote,
+                                if (unsettledAdvIds.isNotEmpty) 'settledAdvanceIds': unsettledAdvIds,
                                 'netPay': netPay,
                                 'paymentStatus': 'UNPAID',
                               });

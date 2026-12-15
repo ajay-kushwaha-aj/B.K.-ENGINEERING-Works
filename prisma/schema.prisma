@@ -253,12 +253,17 @@ model Purchase {
 }
 
 model Expense {
-  id          String   @id @default(cuid())
-  category    String
-  amount      Decimal
-  date        DateTime
-  notes       String?
-  createdAt   DateTime @default(now())
+  id              String   @id @default(cuid())
+  category        String
+  amount          Decimal
+  date            DateTime
+  notes           String?
+  siteId          String?
+  site            Site?    @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  receiptUrl      String?
+  createdByUserId String?
+  createdByName   String?
+  createdAt       DateTime @default(now())
 }
 
 model StockMovement {
@@ -307,9 +312,12 @@ model Worker {
   bankAccount     String?
   ifsc            String?
   upiId           String?
+  siteId          String?
+  site            Site?    @relation(fields: [siteId], references: [id], onDelete: SetNull)
   salarySlips     SalarySlip[]
   attendance      Attendance[]
   laborDeployments LaborDeployment[]
+  advances        WorkerAdvance[]
   experienceCertificates ExperienceCertificate[]
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -328,12 +336,19 @@ enum SalaryType {
   CONTRACT
 }
 
+enum WorkShift {
+  DAY
+  NIGHT
+  GENERAL
+}
+
 model Attendance {
   id              String           @id @default(cuid())
   workerId        String
   worker          Worker           @relation(fields: [workerId], references: [id])
   date            DateTime
   status          AttendanceStatus // PRESENT, ABSENT, HALF_DAY, LEAVE, HOLIDAY
+  shift           WorkShift        @default(DAY)
   overtimeHours   Decimal          @default(0)
   notes           String?
   siteId          String?
@@ -380,6 +395,10 @@ model Site {
   materialIssues    MaterialIssue[]
   attendanceRecords Attendance[]
   laborDeployments  LaborDeployment[]
+  workers           Worker[]
+  expenses          Expense[]
+  advances          WorkerAdvance[]
+  progressLogs      SiteProgressLog[]
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -460,7 +479,38 @@ model SalarySlip {
   paymentStatus   PaymentStatus @default(UNPAID)   // reuse existing enum: PAID/UNPAID/PARTIAL
   paymentDate     DateTime?
   paymentMode     PaymentMode?          // reuse existing enum: CASH/BANK_TRANSFER/UPI etc.
+  settledAdvances WorkerAdvance[]
   generatedAt     DateTime @default(now())
+}
+
+model WorkerAdvance {
+  id              String      @id @default(cuid())
+  workerId        String
+  worker          Worker      @relation(fields: [workerId], references: [id])
+  siteId          String?
+  site            Site?       @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  amount          Decimal
+  date            DateTime    @default(now())
+  mode            PaymentMode @default(CASH)
+  notes           String?
+  settledInSlipId String?
+  settledInSlip   SalarySlip? @relation(fields: [settledInSlipId], references: [id], onDelete: SetNull)
+  createdByUserId String?
+  createdByName   String?
+  createdAt       DateTime    @default(now())
+}
+
+model SiteProgressLog {
+  id              String   @id @default(cuid())
+  siteId          String
+  site            Site     @relation(fields: [siteId], references: [id])
+  date            DateTime @default(now())
+  workSummary     String
+  photoUrl        String?
+  workersCount    Int?
+  createdByUserId String
+  createdByName   String
+  createdAt       DateTime @default(now())
 }
 
 model ExperienceCertificate {

@@ -46,10 +46,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     try {
       final api = ref.read(apiClientProvider);
       final user = ref.read(authProvider).user;
+      final isAdmin = user?.isAdmin ?? false;
 
       final results = await Future.wait([
         api.get('/api/dashboard'),
-        if (user?.isAdmin ?? true)
+        if (isAdmin)
           api.get('/api/material-issues', query: {'status': 'PENDING'}).catchError((_) => [])
         else
           Future.value([]),
@@ -157,7 +158,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       });
       await _loadDashboard(silent: true);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Material request $status')));
+        final label = status == 'APPROVED' ? 'मंज़ूर' : 'रद्द';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings(ref.read(localeProvider)).t('Material request $status', 'सामान की माँग $label हो गई'))),
+        );
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
@@ -168,7 +172,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final user = ref.watch(authProvider).user;
     final s = AppStrings(ref.watch(localeProvider));
-    final isAdmin = user?.isAdmin ?? true;
+    final isAdmin = user?.isAdmin ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
 
@@ -235,16 +239,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          VisualHelpBanner(
-            imagePath: 'assets/images/onboarding_ops.jpg',
-            title: s.guideDashboardTitle,
-            description: s.guideDashboardDesc,
-            accentColor: AppColors.primaryDark,
-            prefKey: 'dashboard',
-            showGuideLabel: s.showGuide,
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
           if (_loading)
             const Padding(
@@ -261,7 +256,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     const SizedBox(height: 8),
                     Text(_error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 12),
-                    OutlinedButton(onPressed: _loadDashboard, child: const Text('Retry')),
+                    OutlinedButton(onPressed: _loadDashboard, child: Text(s.retry)),
                   ],
                 ),
               ),
@@ -317,6 +312,29 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         onTap: () => context.go('/invoices'),
                       ),
                     ),
+                  ] else ...[
+                    SizedBox(
+                      width: itemW,
+                      child: KpiCard(
+                        title: s.pendingMaterialReqs,
+                        value: '${_data?['pendingMaterialCount'] ?? 0}',
+                        subtitle: s.awaitingApproval,
+                        icon: Icons.inventory_2_outlined,
+                        accentColor: AppColors.primaryDark,
+                        onTap: () => context.go('/ops'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: itemW,
+                      child: KpiCard(
+                        title: s.todaySiteSpend,
+                        value: Formatters.inr(((_data?['todaySiteExpenses'] ?? 0) as num) + ((_data?['todaySiteAdvances'] ?? 0) as num)),
+                        subtitle: s.expensesAndKharchi,
+                        icon: Icons.account_balance_wallet_outlined,
+                        accentColor: AppColors.danger,
+                        onTap: () => context.go('/ops'),
+                      ),
+                    ),
                   ],
                 ];
                 return Wrap(spacing: 12, runSpacing: 12, children: kpiCards);
@@ -346,24 +364,45 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         onTap: () => context.go('/attendance'),
                       ),
                     ),
-                    SizedBox(
-                      width: itemW,
-                      child: _QuickActionTile(
-                        icon: Icons.receipt_outlined,
-                        label: s.salarySlips,
-                        color: AppColors.primaryDark,
-                        onTap: () => context.push('/payroll'),
+                    if (isAdmin) ...[
+                      SizedBox(
+                        width: itemW,
+                        child: _QuickActionTile(
+                          icon: Icons.receipt_outlined,
+                          label: s.salarySlips,
+                          color: AppColors.primaryDark,
+                          onTap: () => context.push('/payroll'),
+                        ),
                       ),
-                    ),
-                    SizedBox(
-                      width: itemW,
-                      child: _QuickActionTile(
-                        icon: Icons.workspace_premium_outlined,
-                        label: s.certificates,
-                        color: AppColors.amber,
-                        onTap: () => context.push('/certificates'),
+                      SizedBox(
+                        width: itemW,
+                        child: _QuickActionTile(
+                          icon: Icons.workspace_premium_outlined,
+                          label: s.certificates,
+                          color: AppColors.amber,
+                          onTap: () => context.push('/certificates'),
+                        ),
                       ),
-                    ),
+                    ] else ...[
+                      SizedBox(
+                        width: itemW,
+                        child: _QuickActionTile(
+                          icon: Icons.payments_outlined,
+                          label: s.tabAdvances,
+                          color: AppColors.primaryDark,
+                          onTap: () => context.go('/ops'),
+                        ),
+                      ),
+                      SizedBox(
+                        width: itemW,
+                        child: _QuickActionTile(
+                          icon: Icons.add_a_photo_outlined,
+                          label: s.addProgressPhoto,
+                          color: AppColors.amber,
+                          onTap: () => context.go('/ops'),
+                        ),
+                      ),
+                    ],
                     SizedBox(
                       width: itemW,
                       child: _QuickActionTile(
@@ -441,13 +480,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               }),
             ],
 
-            // Active Sites Overview
+            // Active Sites Overview (Admin: All Sites w/ counts; Site Manager: My Assigned Site Details)
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(s.activeSites, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                Expanded(
+                  child: Text(
+                    isAdmin ? s.activeSites : s.mySiteDetails,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     if (isAdmin)
                       TextButton.icon(
@@ -462,38 +508,67 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(height: 6),
             if ((_data?['sitesList'] is List) && (_data!['sitesList'] as List).isNotEmpty)
-              ...(_data!['sitesList'] as List).map((st) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Card(
-                      child: ListTile(
-                        onTap: () => context.go('/ops'),
-                        leading: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: AppColors.amber.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
+              ...(_data!['sitesList'] as List).map((st) {
+                final siteMap = Map<String, dynamic>.from(st as Map);
+                final empCount = siteMap['employeeCount'] ?? 0;
+                final toolsCount = siteMap['toolsCount'] ?? 0;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      onTap: () async {
+                        await context.push('/site-detail', extra: siteMap);
+                        if (mounted) _loadDashboard(silent: true);
+                      },
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.amber.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.location_on_outlined, size: 20, color: AppColors.amber),
+                      ),
+                      title: Text(
+                        siteMap['name']?.toString() ?? 'Site',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                      ),
+                      subtitle: Text(
+                        '${siteMap['location'] ?? s.erectionPiping} • $toolsCount ${s.t('Tools/Mat', 'टूल्स/माल')}',
+                        style: TextStyle(fontSize: 12, color: muted),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          StatusBadge(
+                            label: '$empCount ${s.t('Staff', 'कर्मचारी')}',
+                            color: AppColors.primaryDark,
                           ),
-                          child: const Icon(Icons.location_on_outlined, size: 19, color: AppColors.amber),
-                        ),
-                        title: Text(
-                          st['name']?.toString() ?? 'Site',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                        ),
-                        subtitle: Text(
-                          st['location']?.toString() ?? s.erectionPiping,
-                          style: TextStyle(fontSize: 12, color: muted),
-                        ),
-                        trailing: Icon(Icons.chevron_right, color: muted),
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_right, color: muted),
+                        ],
                       ),
                     ),
-                  ))
+                  ),
+                );
+              })
             else
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.location_off_outlined, color: AppColors.amber),
-                  title: Text(s.noSitesAdded, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                  subtitle: Text(s.tapAddSite, style: TextStyle(fontSize: 12, color: muted)),
+                  title: Text(
+                    isAdmin
+                        ? s.noSitesAdded
+                        : s.t('No site assigned yet', 'अभी कोई साइट असाइन नहीं है'),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    isAdmin
+                        ? s.tapAddSite
+                        : s.t('Contact Admin to assign you to a site.', 'साइट असाइन करने के लिए एडमिन से संपर्क करें।'),
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
                   trailing: isAdmin
                       ? FilledButton(
                           style: FilledButton.styleFrom(minimumSize: const Size(0, 36)),

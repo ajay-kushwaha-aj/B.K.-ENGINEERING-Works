@@ -27,12 +27,86 @@ class UserProfile {
   bool get isAdmin => role == 'ADMIN';
   bool get isSiteManager => role == 'SITE_MANAGER';
 
+  List<String> get allowedSiteIds {
+    final ids = <String>[];
+    for (final sa in siteAccess) {
+      if (sa is Map) {
+        final sid = sa['siteId']?.toString() ?? sa['site']?['id']?.toString();
+        if (sid != null && sid.isNotEmpty && !ids.contains(sid)) {
+          ids.add(sid);
+        } else if (sid == null || sid.isEmpty) {
+          // Contract-wide access (siteId == null): include all sites under contract
+          final contractSites = sa['contract']?['sites'];
+          if (contractSites is List) {
+            for (final cs in contractSites) {
+              final csid = cs is Map ? cs['id']?.toString() : null;
+              if (csid != null && csid.isNotEmpty && !ids.contains(csid)) {
+                ids.add(csid);
+              }
+            }
+          }
+        }
+      }
+    }
+    return ids;
+  }
+
+  bool hasPermission(String siteId, String permKey) {
+    if (isAdmin) return true;
+    for (final sa in siteAccess) {
+      if (sa is Map) {
+        final sid = sa['siteId']?.toString() ?? sa['site']?['id']?.toString();
+        bool matches = sid == siteId;
+        if (!matches && (sid == null || sid.isEmpty)) {
+          final contractSites = sa['contract']?['sites'];
+          if (contractSites is List) {
+            matches = contractSites.any((cs) => cs is Map && cs['id']?.toString() == siteId);
+          }
+        }
+        if (matches) {
+          final perms = sa['permissions'];
+          if (perms is Map) return perms[permKey] == true;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  List<Map<String, dynamic>> get assignedSites {
+    final list = <Map<String, dynamic>>[];
+    final seen = <String>{};
+    for (final sa in siteAccess) {
+      if (sa is Map && sa['site'] is Map) {
+        final s = Map<String, dynamic>.from(sa['site'] as Map);
+        final sid = s['id']?.toString() ?? '';
+        if (sid.isNotEmpty && seen.add(sid)) {
+          list.add(s);
+        }
+      } else if (sa is Map && (sa['siteId'] == null || sa['siteId'].toString().isEmpty)) {
+        final contractSites = sa['contract']?['sites'];
+        if (contractSites is List) {
+          for (final cs in contractSites) {
+            if (cs is Map) {
+              final s = Map<String, dynamic>.from(cs);
+              final sid = s['id']?.toString() ?? '';
+              if (sid.isNotEmpty && seen.add(sid)) {
+                list.add(s);
+              }
+            }
+          }
+        }
+      }
+    }
+    return list;
+  }
+
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     return UserProfile(
       id: json['id']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
       name: json['name']?.toString() ?? 'User',
-      role: json['role']?.toString() ?? 'ADMIN',
+      role: json['role']?.toString() ?? 'SITE_MANAGER',
       status: json['status']?.toString() ?? 'ACTIVE',
       phone: json['phone']?.toString(),
       siteAccess: (json['siteAccess'] as List?) ?? const [],
@@ -129,25 +203,54 @@ class AuthNotifier extends StateNotifier<AuthState> {
     } catch (_) {}
   }
 
-  Future<bool> signIn(String email, String password) async {
+  Future<bool> signIn(String identifier, String password) async {
     state = const AuthState(isLoading: true);
     try {
+      final raw = identifier.trim();
+      String resolvedEmail = raw;
+
+      // 1. Resolve identifier (Email or Phone) -> email
+      if (!raw.contains('@')) {
+        final lookup = await Supabase.instance.client.rpc(
+          'erp_lookup_login_email',
+          params: {'p_identifier': raw},
+        );
+        if (lookup is Map && lookup['email'] != null) {
+          if (lookup['status']?.toString() == 'INACTIVE') {
+            throw Exception('Your account is deactivated. Contact administrator.');
+          }
+          resolvedEmail = lookup['email'].toString().trim();
+        } else {
+          throw Exception('No account found with this phone number.');
+        }
+      }
+
+      // 2. Authenticate with Supabase Auth FIRST
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: resolvedEmail,
+        password: password,
+      );
+
+      // 3. Fetch ERP profile and verify active status; immediately signOut if missing or INACTIVE
       final api = _ref.read(apiClientProvider);
-      final profileData = await api.get('/api/users/profile', query: {'email': email.trim()});
+      dynamic profileData;
+      try {
+        profileData = await api.get('/api/users/profile', query: {'email': resolvedEmail});
+      } catch (_) {
+        await Supabase.instance.client.auth.signOut();
+        throw Exception('You are not authorized to access this ERP.');
+      }
 
       if (profileData is! Map<String, dynamic>) {
+        await Supabase.instance.client.auth.signOut();
         throw Exception('You are not authorized to access this ERP.');
       }
 
       final profile = UserProfile.fromJson(profileData);
       if (profile.status == 'INACTIVE') {
+        await Supabase.instance.client.auth.signOut();
         throw Exception('Your account is deactivated. Contact administrator.');
       }
-
-      await Supabase.instance.client.auth.signInWithPassword(
-        email: email.trim(),
-        password: password,
-      );
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('bk_user_profile', jsonEncode(profile.toJson()));

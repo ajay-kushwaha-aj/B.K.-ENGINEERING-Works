@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/config/app_config.dart';
+import '../../core/constants/india_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/in_app_tour.dart';
@@ -15,7 +16,7 @@ class MoreScreen extends ConsumerWidget {
   void _showEditProfileSheet(BuildContext context, WidgetRef ref, UserProfile? user, AppStrings s) {
     if (user == null) return;
     final nameCtrl = TextEditingController(text: user.name);
-    final phoneCtrl = TextEditingController(text: user.phone ?? '');
+    final phoneCtrl = TextEditingController(text: initialIndiaPhoneText(user.phone));
     bool saving = false;
 
     showModalBottomSheet(
@@ -44,6 +45,8 @@ class MoreScreen extends ConsumerWidget {
                 keyboardType: TextInputType.phone,
                 decoration: InputDecoration(
                   labelText: s.phone,
+                  hintText: '+91 9876543210',
+                  prefixIcon: const Icon(Icons.phone_outlined, size: 19),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 ),
               ),
@@ -58,11 +61,11 @@ class MoreScreen extends ConsumerWidget {
                         try {
                           await Supabase.instance.client
                               .from('User')
-                              .update({
-                                'name': nameCtrl.text.trim(),
-                                'phone': phoneCtrl.text.trim(),
-                                'updatedAt': DateTime.now().toIso8601String(),
-                              })
+                                .update({
+                                  'name': nameCtrl.text.trim(),
+                                  'phone': normalizeIndiaPhoneForSave(phoneCtrl.text),
+                                  'updatedAt': DateTime.now().toIso8601String(),
+                                })
                               .eq('id', user.id)
                               .timeout(const Duration(seconds: 12));
                           await ref.read(authProvider.notifier).refreshProfile(user.email);
@@ -102,7 +105,7 @@ class MoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authProvider).user;
     final s = AppStrings(ref.watch(localeProvider));
-    final isAdmin = user?.isAdmin ?? true;
+    final isAdmin = user?.isAdmin ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final primary = isDark ? AppColors.primaryDark : AppColors.primaryLight;
@@ -194,17 +197,17 @@ class MoreScreen extends ConsumerWidget {
                   onTap: () => context.push('/workers'),
                 ),
               ),
-              SizedBox(
-                width: boxW,
-                child: _BoxyMenuCard(
-                  icon: Icons.workspace_premium_outlined,
-                  color: AppColors.amber,
-                  title: s.experienceCerts,
-                  subtitle: s.t('QR A4 certificates', 'QR प्रमाण पत्र'),
-                  onTap: () => context.push('/certificates'),
-                ),
-              ),
               if (isAdmin) ...[
+                SizedBox(
+                  width: boxW,
+                  child: _BoxyMenuCard(
+                    icon: Icons.workspace_premium_outlined,
+                    color: AppColors.amber,
+                    title: s.experienceCerts,
+                    subtitle: s.t('QR A4 certificates', 'QR प्रमाण पत्र'),
+                    onTap: () => context.push('/certificates'),
+                  ),
+                ),
                 SizedBox(
                   width: boxW,
                   child: _BoxyMenuCard(

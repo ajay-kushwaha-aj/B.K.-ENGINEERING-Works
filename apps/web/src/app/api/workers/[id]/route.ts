@@ -8,6 +8,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
     const worker = await prisma.worker.findUnique({
       where: { id },
+      include: { site: true },
     });
 
     if (!worker) {
@@ -67,6 +68,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         bankAccount: data.bankAccount,
         ifsc: data.ifsc,
         upiId: data.upiId,
+        ...(data.siteId !== undefined && { siteId: data.siteId || null }),
       },
     });
 

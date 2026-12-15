@@ -231,15 +231,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ],
                             TextFormField(
                               controller: _emailCtrl,
-                              keyboardType: TextInputType.emailAddress,
+                              keyboardType: TextInputType.text,
                               textInputAction: TextInputAction.next,
                               decoration: InputDecoration(
-                                labelText: s.emailLabel,
-                                hintText: s.enterEmail,
-                                prefixIcon: const Icon(Icons.email_outlined, size: 19),
+                                labelText: s.emailOrPhoneLabel,
+                                hintText: s.enterEmailOrPhone,
+                                prefixIcon: const Icon(Icons.person_outline, size: 19),
                               ),
                               validator: (v) {
-                                if (v == null || !v.contains('@')) return s.enterValidEmail;
+                                final val = (v ?? '').trim();
+                                final digits = val.replaceAll(RegExp(r'\D'), '');
+                                final isEmail = val.contains('@') && val.contains('.');
+                                final isPhone = digits.length >= 10;
+                                if (!isEmail && !isPhone) return s.enterValidEmailOrPhone;
                                 return null;
                               },
                             ),

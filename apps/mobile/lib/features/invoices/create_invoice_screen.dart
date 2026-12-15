@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/constants/india_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
@@ -118,82 +119,97 @@ class _CreateInvoiceScreenState extends ConsumerState<CreateInvoiceScreen> {
   void _showAddCustomerSheet(AppStrings s) {
     final nameCtrl = TextEditingController();
     final gstinCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final stateCtrl = TextEditingController(text: 'Karnataka');
+    final phoneCtrl = TextEditingController(text: initialIndiaPhoneText());
+    String selectedState = 'Karnataka';
     final addrCtrl = TextEditingController();
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                s.t('Add New Customer', 'नया ग्राहक जोड़ें'),
-                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(labelText: s.t('Customer / Company Name *', 'ग्राहक / कंपनी का नाम *')),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: gstinCtrl,
-                decoration: InputDecoration(labelText: s.t('GSTIN (Optional)', 'GSTIN (वैकल्पिक)')),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: phoneCtrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: InputDecoration(labelText: s.phone),
-                    ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  s.t('Add New Customer', 'नया ग्राहक जोड़ें'),
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(labelText: s.t('Customer / Company Name *', 'ग्राहक / कंपनी का नाम *')),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: gstinCtrl,
+                  decoration: InputDecoration(labelText: s.t('GSTIN (Optional)', 'GSTIN (वैकल्पिक)')),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: s.phone,
+                    hintText: '+91 9876543210',
+                    prefixIcon: const Icon(Icons.phone_outlined, size: 19),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: stateCtrl,
-                      decoration: InputDecoration(labelText: s.t('State *', 'राज्य *')),
-                    ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedState,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: s.t('State *', 'राज्य *'),
+                    prefixIcon: const Icon(Icons.location_on_outlined, size: 19),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: addrCtrl,
-                decoration: InputDecoration(labelText: s.t('Address', 'पता')),
-              ),
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty) return;
-                  try {
-                    final created = await ref.read(apiClientProvider).post('/api/customers', data: {
-                      'name': nameCtrl.text.trim(),
-                      'gstin': gstinCtrl.text.trim(),
-                      'phone': phoneCtrl.text.trim(),
-                      'state': stateCtrl.text.trim().isEmpty ? 'Karnataka' : stateCtrl.text.trim(),
-                      'address': addrCtrl.text.trim(),
-                    });
-                    if (ctx.mounted) Navigator.pop(ctx);
-                    await _loadRefs();
-                    if (created is Map && created['id'] != null && mounted) {
-                      setState(() => _selectedCustomerId = created['id'].toString());
+                  items: kIndianStates
+                      .map(
+                        (st) => DropdownMenuItem<String>(
+                          value: st,
+                          child: Text(st, overflow: TextOverflow.ellipsis),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      setModalState(() => selectedState = val);
                     }
-                  } catch (e) {
-                    if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
-                  }
-                },
-                child: Text(s.t('Save Customer', 'ग्राहक सहेजें')),
-              ),
-            ],
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: addrCtrl,
+                  decoration: InputDecoration(labelText: s.t('Address', 'पता')),
+                ),
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () async {
+                    if (nameCtrl.text.trim().isEmpty) return;
+                    try {
+                      final created = await ref.read(apiClientProvider).post('/api/customers', data: {
+                        'name': nameCtrl.text.trim(),
+                        'gstin': gstinCtrl.text.trim(),
+                        'phone': normalizeIndiaPhoneForSave(phoneCtrl.text),
+                        'state': selectedState,
+                        'address': addrCtrl.text.trim(),
+                      });
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      await _loadRefs();
+                      if (created is Map && created['id'] != null && mounted) {
+                        setState(() => _selectedCustomerId = created['id'].toString());
+                      }
+                    } catch (e) {
+                      if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.toString())));
+                    }
+                  },
+                  child: Text(s.t('Save Customer', 'ग्राहक सहेजें')),
+                ),
+              ],
+            ),
           ),
         ),
       ),

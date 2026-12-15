@@ -14,11 +14,22 @@ export async function GET(request: Request) {
 
     
 
+    const siteInclude = {
+      contract: true,
+      workers: { where: { status: "ACTIVE" as const }, select: { id: true } },
+      materialIssues: { where: { approvalStatus: "APPROVED" as const }, select: { id: true } },
+      siteAccess: {
+        include: {
+          user: { select: { id: true, name: true, email: true, phone: true, role: true } }
+        }
+      }
+    };
+
     // Postgres path
     if (requester.role === "ADMIN") {
       const sites = await prisma.site.findMany({
         where: contractId ? { contractId } : {},
-        include: { contract: true },
+        include: siteInclude,
         orderBy: { name: "asc" }
       });
       return NextResponse.json(sites);
@@ -35,7 +46,7 @@ export async function GET(request: Request) {
     if (hasAllAccess && contractId) {
       const sites = await prisma.site.findMany({
         where: { contractId },
-        include: { contract: true },
+        include: siteInclude,
         orderBy: { name: "asc" }
       });
       return NextResponse.json(sites);
@@ -48,7 +59,7 @@ export async function GET(request: Request) {
         id: { in: allowedSiteIds },
         ...(contractId && { contractId })
       },
-      include: { contract: true },
+      include: siteInclude,
       orderBy: { name: "asc" }
     });
 

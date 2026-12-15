@@ -4,7 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CustomerSchema, CustomerType, INDIAN_STATES } from "shared";
+import {
+  CustomerSchema,
+  CustomerType,
+  INDIAN_STATES,
+  DEFAULT_INDIA_PHONE_PREFIX,
+  withIndiaPhonePrefix,
+  normalizeIndiaPhoneForSave,
+} from "shared";
 import { Navigation } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -84,7 +91,7 @@ export default function CustomersPage() {
       companyName: "",
       gstin: "",
       pan: "",
-      phone: "",
+      phone: DEFAULT_INDIA_PHONE_PREFIX,
       email: "",
       state: "",
       address: "",
@@ -99,20 +106,27 @@ export default function CustomersPage() {
 
   const openEditModal = (customer: CustomerType) => {
     setEditingCustomer(customer);
-    reset(customer);
+    reset({
+      ...customer,
+      phone: withIndiaPhonePrefix(customer.phone),
+    });
     setIsModalOpen(true);
   };
 
   const onSubmit = async (data: CustomerType) => {
     setErrorMsg(null);
     try {
+      const payload: CustomerType = {
+        ...data,
+        phone: normalizeIndiaPhoneForSave(data.phone),
+      };
       const url = editingCustomer ? `/api/customers/${editingCustomer.id}` : "/api/customers";
       const method = editingCustomer ? "PUT" : "POST";
       
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify(payload),
       });
 
       const result = await res.json();
@@ -373,7 +387,7 @@ export default function CustomersPage() {
                     <Input
                       label="Phone / Mobile"
                       placeholder="+91 9876543210"
-                      maxLength={15}
+                      maxLength={16}
                       error={errors.phone?.message}
                       {...register("phone")}
                     />

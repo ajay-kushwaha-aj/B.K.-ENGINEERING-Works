@@ -9,8 +9,12 @@ export async function GET(request: Request) {
     const status = searchParams.get("status") || "";
     const department = searchParams.get("department") || "";
     const designation = searchParams.get("designation") || "";
+    const siteId = searchParams.get("siteId") || "";
 
     const where: any = {};
+    if (siteId) {
+      where.siteId = siteId === "UNASSIGNED" ? null : siteId;
+    }
     if (search) {
       where.OR = [
         { name: { contains: search, mode: "insensitive" } },
@@ -30,6 +34,7 @@ export async function GET(request: Request) {
 
     const workers = await prisma.worker.findMany({
       where,
+      include: { site: true },
       orderBy: { name: "asc" },
     });
 
@@ -85,6 +90,7 @@ export async function POST(request: Request) {
         bankAccount: data.bankAccount,
         ifsc: data.ifsc,
         upiId: data.upiId,
+        siteId: data.siteId || null,
       },
     });
 

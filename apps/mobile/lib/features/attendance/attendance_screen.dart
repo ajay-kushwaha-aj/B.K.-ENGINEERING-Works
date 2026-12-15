@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
@@ -21,20 +24,28 @@ class AttendanceScreen extends ConsumerStatefulWidget {
 class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   DateTime _selectedDate = DateTime.now();
   String _selectedSiteId = '';
+  String _selectedShift = 'DAY'; // DAY | NIGHT
   String _search = '';
   List<dynamic> _sites = [];
   List<dynamic> _workers = [];
   Map<String, Map<String, dynamic>> _records = {};
+  final Map<String, Map<String, dynamic>> _pendingUpserts = {};
+  final Set<String> _pendingDeletes = {};
   int _pendingOfflineCount = 0;
+  bool _isOffline = false;
   bool _loading = true;
   bool _saving = false;
   RealtimeSyncHandle? _syncHandle;
+  StreamSubscription<List<ConnectivityResult>>? _connSub;
+
+  bool get _hasUnsavedChanges => _pendingUpserts.isNotEmpty || _pendingDeletes.isNotEmpty;
+  int get _unsavedCount => _pendingUpserts.length + _pendingDeletes.length;
 
   @override
   void initState() {
     super.initState();
-    _loadSites();
-    _loadSheet();
+    _initConnectivity();
+    _loadSitesAndSheet();
     _checkOfflineQueue();
     _syncHandle = subscribeToTables(['Attendance', 'Worker'], () {
       if (mounted) _loadSheet(silent: true);
@@ -43,8 +54,27 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
   @override
   void dispose() {
+    _connSub?.cancel();
     _syncHandle?.dispose();
     super.dispose();
+  }
+
+  Future<void> _initConnectivity() async {
+    try {
+      final initial = await Connectivity().checkConnectivity();
+      if (mounted) {
+        setState(() {
+          _isOffline = initial.isEmpty || initial.every((r) => r == ConnectivityResult.none);
+        });
+      }
+      _connSub = Connectivity().onConnectivityChanged.listen((results) {
+        final offline = results.isEmpty || results.every((r) => r == ConnectivityResult.none);
+        if (mounted) setState(() => _isOffline = offline);
+        if (!offline && _pendingOfflineCount > 0) {
+          _flushOfflineQueue(silentIfEmpty: true);
+        }
+      });
+    } catch (_) {}
   }
 
   String get _dateKey => DateFormat('yyyy-MM-dd').format(_selectedDate);
@@ -54,26 +84,73 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     return List.generate(7, (i) => anchor.subtract(Duration(days: 5 - i)));
   }
 
+  String _selectedSiteName(AppStrings s) {
+    if (_selectedSiteId.isEmpty) return s.allSites;
+    for (final st in _sites) {
+      if (st['id']?.toString() == _selectedSiteId) {
+        return st['name']?.toString() ?? 'Site';
+      }
+    }
+    return 'Site';
+  }
+
+  Future<void> _loadSitesAndSheet() async {
+    await _loadSites();
+    await _loadSheet();
+  }
+
   Future<void> _loadSites() async {
     try {
       final api = ref.read(apiClientProvider);
       final res = await api.get('/api/sites');
       if (res is List && mounted) {
-        setState(() => _sites = res);
+        setState(() {
+          _sites = res;
+          if (_selectedSiteId.isEmpty && _sites.isNotEmpty) {
+            _selectedSiteId = _sites.first['id'].toString();
+          }
+        });
       }
     } catch (_) {}
   }
 
   Future<void> _loadSheet({bool silent = false}) async {
-    if (!silent) setState(() => _loading = true);
+    if (silent && _hasUnsavedChanges) return;
+    if (!silent) {
+      _pendingUpserts.clear();
+      _pendingDeletes.clear();
+      setState(() => _loading = true);
+    }
     try {
       final api = ref.read(apiClientProvider);
+      final user = ref.read(authProvider).user;
+      final isAdmin = user?.isAdmin ?? false;
+      final allowedSiteIds = user?.allowedSiteIds ?? const <String>[];
+
+      if (!isAdmin && allowedSiteIds.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _workers = [];
+            _records = {};
+            _loading = false;
+          });
+        }
+        return;
+      }
+
+      final workerQuery = <String, dynamic>{
+        'status': 'ACTIVE',
+        if (_selectedSiteId.isNotEmpty) 'siteId': _selectedSiteId,
+      };
+      final attQuery = <String, dynamic>{
+        'date': _dateKey,
+        'shift': _selectedShift,
+        if (_selectedSiteId.isNotEmpty) 'siteId': _selectedSiteId,
+      };
+
       final results = await Future.wait([
-        api.get('/api/workers', query: {'status': 'ACTIVE'}),
-        api.get('/api/attendance', query: {
-          'date': _dateKey,
-          if (_selectedSiteId.isNotEmpty) 'siteId': _selectedSiteId,
-        }),
+        api.get('/api/workers', query: workerQuery),
+        api.get('/api/attendance', query: attQuery),
       ]);
 
       final workersRes = results[0];
@@ -88,6 +165,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
               'status': rec['status'] ?? 'PRESENT',
               'overtimeHours': (rec['overtimeHours'] ?? 0).toDouble(),
               'notes': rec['notes'] ?? '',
+              'shift': rec['shift'] ?? _selectedShift,
             };
           }
         }
@@ -112,7 +190,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     if (mounted) setState(() => _pendingOfflineCount = raw.length);
   }
 
-  Future<void> _flushOfflineQueue() async {
+  Future<void> _flushOfflineQueue({bool silentIfEmpty = false}) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getStringList('bk_offline_attendance') ?? [];
     if (raw.isEmpty) return;
@@ -134,15 +212,16 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     }
     await prefs.setStringList('bk_offline_attendance', remaining);
     if (mounted) {
+      final s = AppStrings(ref.read(localeProvider));
       setState(() => _pendingOfflineCount = remaining.length);
       if (remaining.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('All offline attendance synced!')),
+          SnackBar(content: Text(s.t('All offline attendance synced!', 'ऑफ़लाइन हाज़िरी सिंक हो गई!'))),
         );
         _loadSheet(silent: true);
-      } else if (lastError != null) {
+      } else if (!silentIfEmpty && lastError != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sync failed: $lastError')),
+          SnackBar(content: Text(s.t('Sync failed: $lastError', 'सिंक विफल: $lastError'))),
         );
       }
     }
@@ -152,76 +231,162 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('bk_offline_attendance');
     if (mounted) {
+      final s = AppStrings(ref.read(localeProvider));
       setState(() => _pendingOfflineCount = 0);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pending offline queue cleared')),
+        SnackBar(content: Text(s.t('Pending offline queue cleared', 'ऑफ़लाइन कतार साफ़ की गई'))),
       );
     }
   }
 
-  Future<void> _clearWorkerAttendance(String workerId) async {
+  void _clearWorkerAttendance(String workerId) {
     HapticFeedback.lightImpact();
     setState(() {
       _records.remove(workerId);
+      _pendingUpserts.remove(workerId);
+      _pendingDeletes.add(workerId);
     });
-    try {
-      await ref.read(apiClientProvider).delete('/api/attendance', query: {
-        'workerId': workerId,
-        'date': _dateKey,
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Attendance cleared')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-        _loadSheet(silent: true);
-      }
-    }
   }
 
-  Future<void> _markWorker(String workerId, String status, {double? overtime}) async {
+  void _markWorker(String workerId, String status, {double? overtime, String? workerSiteId}) {
     HapticFeedback.lightImpact();
     final current = _records[workerId] ?? {'status': 'PRESENT', 'overtimeHours': 0.0, 'notes': ''};
     final ot = overtime ?? (current['overtimeHours'] as num?)?.toDouble() ?? 0.0;
+    final user = ref.read(authProvider).user;
+    final effSiteId = _selectedSiteId.isNotEmpty ? _selectedSiteId : (workerSiteId ?? '');
 
     setState(() {
-      _records[workerId] = {'status': status, 'overtimeHours': ot, 'notes': current['notes'] ?? ''};
+      _records[workerId] = {
+        'status': status,
+        'overtimeHours': ot,
+        'notes': current['notes'] ?? '',
+        'shift': _selectedShift,
+      };
+      _pendingDeletes.remove(workerId);
+      _pendingUpserts[workerId] = {
+        'workerId': workerId,
+        'date': _dateKey,
+        'status': status,
+        'shift': _selectedShift,
+        'overtimeHours': ot,
+        if (effSiteId.isNotEmpty) 'siteId': effSiteId,
+        'createdByUserId': user?.id,
+        'createdByName': user?.name,
+      };
     });
-
-    final user = ref.read(authProvider).user;
-    final payload = {
-      'workerId': workerId,
-      'date': _dateKey,
-      'status': status,
-      'overtimeHours': ot,
-      if (_selectedSiteId.isNotEmpty) 'siteId': _selectedSiteId,
-      'createdByUserId': user?.id,
-      'createdByName': user?.name,
-    };
-
-    try {
-      await ref.read(apiClientProvider).post('/api/attendance', data: payload);
-    } catch (_) {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getStringList('bk_offline_attendance') ?? [];
-      raw.add(jsonEncode(payload));
-      await prefs.setStringList('bk_offline_attendance', raw);
-      if (mounted) setState(() => _pendingOfflineCount = raw.length);
-    }
   }
 
-  Future<void> _markAllPresent() async {
+  Future<void> _confirmAndMarkAllPresent(AppStrings s) async {
+    if (_selectedSiteId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.selectSitePrompt)));
+      return;
+    }
+
+    final siteWorkers = _workers.where((w) => w['siteId']?.toString() == _selectedSiteId).toList();
+    if (siteWorkers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.noActiveWorkers)));
+      return;
+    }
+
+    final siteName = _selectedSiteName(s);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.allPresent),
+        content: Text(
+          s.confirmBulkTitle(siteName, siteWorkers.length),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx, rootNavigator: true).pop(false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.success),
+            onPressed: () => Navigator.of(ctx, rootNavigator: true).pop(true),
+            child: Text(s.allPresent),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    HapticFeedback.mediumImpact();
+    final user = ref.read(authProvider).user;
+
+    setState(() {
+      for (final w in siteWorkers) {
+        final wId = w['id'].toString();
+        _records[wId] = {
+          'status': 'PRESENT',
+          'overtimeHours': 0.0,
+          'notes': 'Bulk marked present',
+          'shift': _selectedShift,
+        };
+        _pendingDeletes.remove(wId);
+        _pendingUpserts[wId] = {
+          'workerId': wId,
+          'date': _dateKey,
+          'status': 'PRESENT',
+          'shift': _selectedShift,
+          'overtimeHours': 0.0,
+          'siteId': _selectedSiteId,
+          'createdByUserId': user?.id,
+          'createdByName': user?.name,
+        };
+      }
+    });
+  }
+
+  Future<void> _saveAllAttendance(AppStrings s) async {
+    if (!_hasUnsavedChanges || _saving) return;
     HapticFeedback.mediumImpact();
     setState(() => _saving = true);
+
+    final api = ref.read(apiClientProvider);
+    final upserts = Map<String, Map<String, dynamic>>.from(_pendingUpserts);
+    final deletes = Set<String>.from(_pendingDeletes);
+    int offlineQueued = 0;
+
     try {
-      await ref.read(apiClientProvider).post('/api/attendance/bulk', data: {'date': _dateKey});
+      for (final wId in deletes) {
+        try {
+          await api.delete('/api/attendance', query: {
+            'workerId': wId,
+            'date': _dateKey,
+            'shift': _selectedShift,
+          });
+        } catch (_) {}
+      }
+
+      for (final entry in upserts.entries) {
+        try {
+          await api.post('/api/attendance', data: entry.value);
+        } catch (_) {
+          final prefs = await SharedPreferences.getInstance();
+          final raw = prefs.getStringList('bk_offline_attendance') ?? [];
+          raw.add(jsonEncode(entry.value));
+          await prefs.setStringList('bk_offline_attendance', raw);
+          offlineQueued++;
+        }
+      }
+
+      _pendingUpserts.clear();
+      _pendingDeletes.clear();
+      await _checkOfflineQueue();
       await _loadSheet(silent: true);
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('All workers marked Present')),
+          SnackBar(
+            content: Text(
+              offlineQueued > 0
+                  ? s.t('Saved offline ($offlineQueued pending sync)', 'ऑफ़लाइन सहेजा गया ($offlineQueued सिंक बाकी)')
+                  : s.t('Attendance saved successfully!', 'हाज़िरी सफलतापूर्वक सेव हो गई!'),
+            ),
+          ),
         );
       }
     } catch (e) {
@@ -233,30 +398,90 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     }
   }
 
+  Future<void> _callWorker(String phone, AppStrings s) async {
+    final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleaned.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.t('Phone number not available', 'फ़ोन नंबर उपलब्ध नहीं है'))),
+      );
+      return;
+    }
+    final uri = Uri.parse('tel:$cleaned');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  Future<void> _shareWhatsAppSummary(AppStrings s, List<dynamic> workers) async {
+    final siteName = _selectedSiteName(s);
+    final shiftText = _selectedShift == 'DAY' ? s.shiftDay : s.shiftNight;
+    final dateLabel = DateFormat('dd MMM yyyy').format(_selectedDate);
+    int p = 0;
+    int a = 0;
+    int h = 0;
+    double totalOt = 0;
+
+    for (final w in workers) {
+      final rec = _records[w['id'].toString()];
+      final st = rec?['status']?.toString();
+      if (st == 'PRESENT') p++;
+      if (st == 'ABSENT') a++;
+      if (st == 'HALF_DAY') h++;
+      totalOt += (rec?['overtimeHours'] as num?)?.toDouble() ?? 0.0;
+    }
+
+    final text = '*B.K. Engineering Works — हाज़िरी रिपोर्ट*\n'
+        '📍 साइट: $siteName\n'
+        '📅 दिनांक: $dateLabel | शिफ्ट: $shiftText\n'
+        '✅ हाज़िर (Present): $p\n'
+        '❌ गैरहाज़िर (Absent): $a\n'
+        '🌗 आधा दिन (Half Day): $h\n'
+        '⏱️ कुल ओवरटाइम: ${totalOt.toStringAsFixed(1)} घंटे\n'
+        '👷 कुल वर्कर: ${workers.length}';
+
+    final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.t('Could not open WhatsApp', 'WhatsApp नहीं खुल सका'))),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings(ref.watch(localeProvider));
+    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
     final primary = isDark ? AppColors.primaryDark : AppColors.primaryLight;
 
     final filteredWorkers = _workers.where((w) {
+      if (_selectedSiteId.isNotEmpty && w['siteId']?.toString() != _selectedSiteId) {
+        return false;
+      }
       if (_search.trim().isEmpty) return true;
       final q = _search.toLowerCase();
       return (w['name']?.toString().toLowerCase().contains(q) ?? false) ||
           (w['designation']?.toString().toLowerCase().contains(q) ?? false);
     }).toList();
 
-    final presentCount = _records.values.where((r) => r['status'] == 'PRESENT').length;
-    final absentCount = _records.values.where((r) => r['status'] == 'ABSENT').length;
-    final halfDayCount = _records.values.where((r) => r['status'] == 'HALF_DAY').length;
+    final presentCount = filteredWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'PRESENT').length;
+    final absentCount = filteredWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'ABSENT').length;
+    final halfDayCount = filteredWorkers.where((w) => _records[w['id'].toString()]?['status'] == 'HALF_DAY').length;
+
+    final siteDropdownValue = _sites.any((e) => e['id'].toString() == _selectedSiteId)
+        ? _selectedSiteId
+        : (isAdmin ? '' : (_sites.isNotEmpty ? _sites.first['id'].toString() : ''));
+    final lockSiteDropdown = !isAdmin && _sites.length <= 1;
 
     return Column(
       children: [
-        // Modern Date Strip & Controls
+        // Sticky Top Controls
         Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           decoration: BoxDecoration(
             color: Theme.of(context).cardTheme.color,
             border: Border(bottom: BorderSide(color: border)),
@@ -264,9 +489,64 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Month Header + Calendar Jump + All Present
+              // Sticky Site Pill + Shift Toggle
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: siteDropdownValue,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        prefixIcon: Icon(Icons.location_on_outlined, size: 18, color: primary),
+                      ),
+                      items: [
+                        if (isAdmin)
+                          DropdownMenuItem(value: '', child: Text(s.allSites, overflow: TextOverflow.ellipsis)),
+                        ..._sites.map((st) => DropdownMenuItem(
+                              value: st['id'].toString(),
+                              child: Text(st['name']?.toString() ?? 'Site', overflow: TextOverflow.ellipsis),
+                            )),
+                      ],
+                      onChanged: lockSiteDropdown
+                          ? null
+                          : (v) {
+                              setState(() => _selectedSiteId = v ?? '');
+                              _loadSheet();
+                            },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 5,
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      style: ButtonStyle(
+                        visualDensity: VisualDensity.compact,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
+                      ),
+                      segments: [
+                        ButtonSegment(value: 'DAY', label: Text(s.shiftDay, style: const TextStyle(fontSize: 11.5), overflow: TextOverflow.ellipsis)),
+                        ButtonSegment(value: 'NIGHT', label: Text(s.shiftNight, style: const TextStyle(fontSize: 11.5), overflow: TextOverflow.ellipsis)),
+                      ],
+                      selected: {_selectedShift},
+                      onSelectionChanged: (sel) {
+                        if (sel.isNotEmpty) {
+                          setState(() => _selectedShift = sel.first);
+                          _loadSheet();
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+
+              // Date Picker + WhatsApp + Bulk Present
+              Row(
                 children: [
                   InkWell(
                     onTap: () async {
@@ -286,38 +566,46 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                       child: Row(
                         children: [
-                          Icon(Icons.calendar_month_outlined, size: 20, color: primary),
-                          const SizedBox(width: 8),
+                          Icon(Icons.calendar_month_outlined, size: 19, color: primary),
+                          const SizedBox(width: 6),
                           Text(
-                            DateFormat('MMMM yyyy').format(_selectedDate),
-                            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                            DateFormat('dd MMM').format(_selectedDate),
+                            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
                           ),
-                          const SizedBox(width: 4),
                           Icon(Icons.keyboard_arrow_down, size: 18, color: muted),
                         ],
                       ),
                     ),
                   ),
+                  const Spacer(),
+                  IconButton.outlined(
+                    onPressed: () => _shareWhatsAppSummary(s, filteredWorkers),
+                    icon: const Icon(Icons.share_outlined, size: 18, color: AppColors.success),
+                    tooltip: s.whatsappSummary,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(42, 40),
+                      side: BorderSide(color: AppColors.success.withValues(alpha: 0.45)),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   FilledButton.icon(
-                    onPressed: _saving ? null : _markAllPresent,
-                    icon: _saving
-                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Icon(Icons.done_all, size: 17),
-                    label: Text(s.allPresent, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    onPressed: _saving ? null : () => _confirmAndMarkAllPresent(s),
+                    icon: const Icon(Icons.done_all, size: 17),
+                    label: Text(s.allPresent, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.success,
-                      minimumSize: const Size(0, 38),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
 
               // 7-Day Horizontal Date Pills
               SizedBox(
-                height: 64,
+                height: 58,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _weekDates.length,
@@ -334,13 +622,11 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                       },
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        width: 52,
+                        width: 50,
                         decoration: BoxDecoration(
                           color: isSelected ? primary : (isDark ? AppColors.darkBg : AppColors.lightMuted),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isSelected ? primary : border,
-                          ),
+                          border: Border.all(color: isSelected ? primary : border),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -348,16 +634,15 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                             Text(
                               DateFormat('E').format(d),
                               style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
                                 color: isSelected ? Colors.white.withValues(alpha: 0.85) : muted,
                               ),
                             ),
-                            const SizedBox(height: 2),
                             Text(
                               '${d.day}',
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: 16.5,
                                 fontWeight: FontWeight.w700,
                                 color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurface,
                               ),
@@ -370,60 +655,18 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              VisualHelpBanner(
-                imagePath: 'assets/images/onboarding_attendance.jpg',
-                title: s.guideAttendanceTitle,
-                description: s.guideAttendanceDesc,
-                accentColor: AppColors.success,
-                prefKey: 'attendance',
-                showGuideLabel: s.showGuide,
+
+              // Search & Summary Pills
+              TextField(
+                onChanged: (v) => setState(() => _search = v),
+                decoration: InputDecoration(
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  hintText: s.searchName,
+                  prefixIcon: const Icon(Icons.search, size: 18),
+                ),
               ),
               const SizedBox(height: 10),
-
-              // Site Filter & Search
-              Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: DropdownButtonFormField<String>(
-                      initialValue: _selectedSiteId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        hintText: 'All Sites',
-                      ),
-                      items: [
-                        DropdownMenuItem(value: '', child: Text(s.allSites, overflow: TextOverflow.ellipsis)),
-                        ..._sites.map((st) => DropdownMenuItem(
-                              value: st['id'].toString(),
-                              child: Text(st['name']?.toString() ?? 'Site', overflow: TextOverflow.ellipsis),
-                            )),
-                      ],
-                      onChanged: (v) {
-                        setState(() => _selectedSiteId = v ?? '');
-                        _loadSheet();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 6,
-                    child: TextField(
-                      onChanged: (v) => setState(() => _search = v),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                        hintText: s.searchName,
-                        prefixIcon: const Icon(Icons.search, size: 18),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Summary Pills
               Row(
                 children: [
                   _SummaryCountPill(label: s.present, count: presentCount, color: AppColors.success),
@@ -437,32 +680,41 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
           ),
         ),
 
-        if (_pendingOfflineCount > 0)
+        // Auto-Sync Offline Status Banner
+        if (_isOffline || _pendingOfflineCount > 0)
           Container(
             width: double.infinity,
-            color: AppColors.amber.withValues(alpha: 0.14),
+            color: AppColors.amber.withValues(alpha: 0.16),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             child: Row(
               children: [
-                const Icon(Icons.cloud_upload_outlined, size: 18, color: AppColors.amber),
+                Icon(
+                  _isOffline ? Icons.wifi_off_rounded : Icons.cloud_upload_outlined,
+                  size: 18,
+                  color: AppColors.amber,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '$_pendingOfflineCount ${s.offlinePending}',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.amber),
+                    _isOffline
+                        ? '${s.offlineModeBanner} — $_pendingOfflineCount ${s.offlinePending}'
+                        : '$_pendingOfflineCount ${s.offlinePending}',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.amber),
                   ),
                 ),
-                TextButton(onPressed: _flushOfflineQueue, child: Text(s.syncNow)),
-                TextButton(
-                  onPressed: _discardOfflineQueue,
-                  style: TextButton.styleFrom(foregroundColor: AppColors.danger),
-                  child: Text(s.clear),
-                ),
+                if (!_isOffline && _pendingOfflineCount > 0) ...[
+                  TextButton(onPressed: () => _flushOfflineQueue(), child: Text(s.syncNow)),
+                  TextButton(
+                    onPressed: _discardOfflineQueue,
+                    style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+                    child: Text(s.clear),
+                  ),
+                ],
               ],
             ),
           ),
 
-        // Worker Attendance Cards
+        // Worker Cards
         Expanded(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -481,6 +733,8 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                         itemBuilder: (ctx, i) {
                           final w = filteredWorkers[i];
                           final id = w['id'].toString();
+                          final wSiteId = w['siteId']?.toString();
+                          final phone = (w['phone'] ?? '').toString().trim();
                           final rec = _records[id];
                           final status = rec?['status']?.toString() ?? 'UNMARKED';
                           final ot = (rec?['overtimeHours'] as num?)?.toDouble() ?? 0.0;
@@ -492,7 +746,6 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    // Worker Name & Role
                                     Row(
                                       children: [
                                         CircleAvatar(
@@ -510,31 +763,34 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                             children: [
                                               Text(
                                                 w['name']?.toString() ?? 'Worker',
-                                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                                                style: const TextStyle(fontSize: 17.5, fontWeight: FontWeight.w700),
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                '${w['designation'] ?? 'Staff'} • ${w['salaryType'] ?? 'DAILY'}',
+                                                '${w['designation'] ?? 'Staff'} • ${w['site']?['name'] ?? ''}',
                                                 style: TextStyle(fontSize: 13.5, color: muted, fontWeight: FontWeight.w500),
+                                                overflow: TextOverflow.ellipsis,
                                               ),
                                             ],
                                           ),
                                         ),
+                                        if (phone.isNotEmpty)
+                                          IconButton.filledTonal(
+                                            onPressed: () => _callWorker(phone, s),
+                                            icon: const Icon(Icons.call_outlined, size: 19, color: AppColors.success),
+                                            tooltip: s.callWorker,
+                                          ),
                                         if (status != 'UNMARKED')
-                                          TextButton.icon(
+                                          IconButton(
                                             onPressed: () => _clearWorkerAttendance(id),
-                                            icon: const Icon(Icons.clear, size: 15),
-                                            label: Text(s.clear, style: const TextStyle(fontSize: 12)),
-                                            style: TextButton.styleFrom(
-                                              foregroundColor: muted,
-                                              visualDensity: VisualDensity.compact,
-                                            ),
+                                            icon: Icon(Icons.close, size: 18, color: muted),
+                                            tooltip: s.clear,
                                           ),
                                       ],
                                     ),
                                     const SizedBox(height: 14),
 
-                                    // Ultra-Clear Full-Word Status Buttons
+                                    // Rural-First 50dp High-Contrast Status Buttons
                                     Row(
                                       children: [
                                         Expanded(
@@ -543,7 +799,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                             label: s.present,
                                             selected: status == 'PRESENT',
                                             color: AppColors.success,
-                                            onTap: () => _markWorker(id, 'PRESENT'),
+                                            onTap: () => _markWorker(id, 'PRESENT', workerSiteId: wSiteId),
                                           ),
                                         ),
                                         const SizedBox(width: 8),
@@ -553,7 +809,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                             label: s.absent,
                                             selected: status == 'ABSENT',
                                             color: AppColors.danger,
-                                            onTap: () => _markWorker(id, 'ABSENT'),
+                                            onTap: () => _markWorker(id, 'ABSENT', workerSiteId: wSiteId),
                                           ),
                                         ),
                                         const SizedBox(width: 8),
@@ -563,59 +819,99 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                             label: s.halfDay,
                                             selected: status == 'HALF_DAY',
                                             color: AppColors.amber,
-                                            onTap: () => _markWorker(id, 'HALF_DAY'),
+                                            onTap: () => _markWorker(id, 'HALF_DAY', workerSiteId: wSiteId),
                                           ),
                                         ),
                                       ],
                                     ),
                                     const SizedBox(height: 12),
 
-                                    // Overtime Control Bar
+                                    // Overtime Stepper + Quick Chips (+2h, +4h, Double)
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                       decoration: BoxDecoration(
                                         color: isDark ? AppColors.darkBg : AppColors.lightMuted,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(color: border),
                                       ),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      child: Column(
                                         children: [
                                           Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Icon(Icons.access_time, size: 17, color: muted),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                s.overtimeHours,
-                                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                              Row(
+                                                children: [
+                                                  Icon(Icons.access_time, size: 17, color: muted),
+                                                  const SizedBox(width: 6),
+                                                  Text(s.overtimeHours, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                                                ],
+                                              ),
+                                              Row(
+                                                children: [
+                                                  _OtStepBtn(
+                                                    icon: Icons.remove,
+                                                    onTap: ot > 0
+                                                        ? () => _markWorker(
+                                                              id,
+                                                              status == 'UNMARKED' ? 'PRESENT' : status,
+                                                              overtime: (ot - 0.5).clamp(0, 12),
+                                                              workerSiteId: wSiteId,
+                                                            )
+                                                        : null,
+                                                  ),
+                                                  Padding(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                                    child: Text(
+                                                      '${ot.toStringAsFixed(1)} ${s.t('hrs', 'घंटे')}',
+                                                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                                                    ),
+                                                  ),
+                                                  _OtStepBtn(
+                                                    icon: Icons.add,
+                                                    onTap: () => _markWorker(
+                                                      id,
+                                                      status == 'UNMARKED' ? 'PRESENT' : status,
+                                                      overtime: (ot + 0.5).clamp(0, 12),
+                                                      workerSiteId: wSiteId,
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ),
+                                          const SizedBox(height: 8),
                                           Row(
                                             children: [
-                                              _OtStepBtn(
-                                                icon: Icons.remove,
-                                                onTap: ot > 0
-                                                    ? () => _markWorker(
-                                                          id,
-                                                          status == 'UNMARKED' ? 'PRESENT' : status,
-                                                          overtime: (ot - 0.5).clamp(0, 12),
-                                                        )
-                                                    : null,
-                                              ),
-                                              Padding(
-                                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                                child: Text(
-                                                  '${ot.toStringAsFixed(1)} hrs',
-                                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                                                ),
-                                              ),
-                                              _OtStepBtn(
-                                                icon: Icons.add,
+                                              _OtQuickChip(
+                                                label: '+2h',
+                                                selected: ot == 2.0,
                                                 onTap: () => _markWorker(
                                                   id,
                                                   status == 'UNMARKED' ? 'PRESENT' : status,
-                                                  overtime: (ot + 0.5).clamp(0, 12),
+                                                  overtime: 2.0,
+                                                  workerSiteId: wSiteId,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              _OtQuickChip(
+                                                label: '+4h',
+                                                selected: ot == 4.0,
+                                                onTap: () => _markWorker(
+                                                  id,
+                                                  status == 'UNMARKED' ? 'PRESENT' : status,
+                                                  overtime: 4.0,
+                                                  workerSiteId: wSiteId,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              _OtQuickChip(
+                                                label: s.t('Double (8h)', 'डबल (8h)'),
+                                                selected: ot == 8.0,
+                                                onTap: () => _markWorker(
+                                                  id,
+                                                  status == 'UNMARKED' ? 'PRESENT' : status,
+                                                  overtime: 8.0,
+                                                  workerSiteId: wSiteId,
                                                 ),
                                               ),
                                             ],
@@ -632,6 +928,70 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                       ),
                     ),
         ),
+
+        if (_workers.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).cardTheme.color,
+              border: Border(top: BorderSide(color: border)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 10,
+                  offset: const Offset(0, -3),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _hasUnsavedChanges
+                            ? s.t('$_unsavedCount unsaved changes', '$_unsavedCount बदलाव सेव बाकी')
+                            : s.t('All attendance saved', 'हाज़िरी सेव है'),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _hasUnsavedChanges ? AppColors.amber : AppColors.success,
+                        ),
+                      ),
+                      if (_hasUnsavedChanges)
+                        Text(
+                          s.t('Tap Save to confirm count', 'काउंट पक्का करने के लिए सेव दबाएँ'),
+                          style: TextStyle(fontSize: 11.5, color: muted),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton.icon(
+                  onPressed: (_hasUnsavedChanges && !_saving) ? () => _saveAllAttendance(s) : null,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.save_outlined, size: 18),
+                  label: Text(
+                    s.t('Save Attendance', 'फाइनल सेव करें'),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _hasUnsavedChanges ? AppColors.primaryDark : muted,
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -659,15 +1019,9 @@ class _SummaryCountPill extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                '$count',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color),
-              ),
+              Text('$count', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: color)),
               const SizedBox(width: 5),
-              Text(
-                label,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
-              ),
+              Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
             ],
           ),
         ),
@@ -695,26 +1049,26 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
-        height: 44,
+        height: 50,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
-          color: selected ? color : color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? color : color.withValues(alpha: 0.28), width: 1.2),
+          color: selected ? color : color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: selected ? color : color.withValues(alpha: 0.32), width: 1.4),
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 17, color: selected ? Colors.white : color),
+              Icon(icon, size: 18, color: selected ? Colors.white : color),
               const SizedBox(width: 5),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 13,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: selected ? Colors.white : color,
                 ),
@@ -740,14 +1094,56 @@ class _OtStepBtn extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        width: 34,
-        height: 32,
+        width: 38,
+        height: 36,
         decoration: BoxDecoration(
           color: isDark ? AppColors.darkCard : Colors.white,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
         ),
-        child: Icon(icon, size: 18, color: onTap == null ? Colors.grey : null),
+        child: Icon(icon, size: 19, color: onTap == null ? Colors.grey : null),
+      ),
+    );
+  }
+}
+
+class _OtQuickChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _OtQuickChip({required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          height: 36,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primaryDark
+                : (isDark ? AppColors.darkCard : Colors.white),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected
+                  ? AppColors.primaryDark
+                  : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : null,
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -222,6 +222,8 @@ export const WorkerSchema = z.object({
   bankAccount: z.string().nullable().optional(),
   ifsc: z.string().nullable().optional(),
   upiId: z.string().nullable().optional(),
+  siteId: z.string().nullable().optional(),
+  site: z.any().optional(),
 });
 
 export type WorkerType = z.infer<typeof WorkerSchema>;

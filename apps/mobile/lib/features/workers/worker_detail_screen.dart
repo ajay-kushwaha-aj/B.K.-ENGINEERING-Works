@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import '../../core/constants/india_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
@@ -20,6 +21,8 @@ class WorkerDetailScreen extends ConsumerStatefulWidget {
 class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
   late Map<String, dynamic> _worker;
   List<dynamic> _attendance = [];
+  List<dynamic> _unsettledAdvances = [];
+  List<dynamic> _sites = [];
   int _month = DateTime.now().month;
   int _year = DateTime.now().year;
   bool _loading = true;
@@ -30,7 +33,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
     super.initState();
     _worker = Map<String, dynamic>.from(widget.worker);
     _loadAttendance();
-    _syncHandle = subscribeToTables(['Attendance', 'Worker'], () {
+    _syncHandle = subscribeToTables(['Attendance', 'Worker', 'WorkerAdvance'], () {
       if (mounted) _loadAttendance(silent: true);
     });
   }
@@ -45,13 +48,22 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
     if (!silent) setState(() => _loading = true);
     try {
       final api = ref.read(apiClientProvider);
-      final res = await api.get(
-        '/api/workers/${_worker['id']}/attendance',
-        query: {'month': _month, 'year': _year},
-      );
+      final results = await Future.wait([
+        api.get(
+          '/api/workers/${_worker['id']}/attendance',
+          query: {'month': _month, 'year': _year},
+        ),
+        api.get('/api/sites').catchError((_) => []),
+        api.get(
+          '/api/advances',
+          query: {'workerId': _worker['id'], 'unsettledOnly': true},
+        ).catchError((_) => []),
+      ]);
       if (mounted) {
         setState(() {
-          _attendance = res is List ? res : [];
+          _attendance = results[0] is List ? results[0] as List : [];
+          _sites = results[1] is List ? results[1] as List : [];
+          _unsettledAdvances = results[2] is List ? results[2] as List : [];
           _loading = false;
         });
       }
@@ -117,8 +129,76 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
     );
   }
 
+  double get _totalUnsettledAdvance {
+    double sum = 0;
+    for (final a in _unsettledAdvances) {
+      sum += (num.tryParse(a['amount']?.toString() ?? '0') ?? 0).toDouble();
+    }
+    return sum;
+  }
+
+  Future<void> _showTransferSiteSheet(AppStrings s) async {
+    if (_sites.isEmpty) return;
+    String? targetSiteId = _worker['siteId']?.toString();
+    if (targetSiteId != null && targetSiteId.isEmpty) targetSiteId = null;
+
+    await showModalBottomSheet(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(s.transferSite, style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: targetSiteId,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: s.t('Select Destination Site', 'नई साइट चुनें')),
+                items: [
+                  DropdownMenuItem<String?>(value: null, child: Text(s.unassigned)),
+                  ..._sites.map((st) => DropdownMenuItem<String?>(
+                        value: st['id'].toString(),
+                        child: Text(st['name']?.toString() ?? 'Site', overflow: TextOverflow.ellipsis),
+                      )),
+                ],
+                onChanged: (v) => setSheet(() => targetSiteId = v),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    final updated = await ref.read(apiClientProvider).patch(
+                      '/api/workers/${_worker['id']}/transfer',
+                      data: {'siteId': targetSiteId},
+                    );
+                    if (ctx.mounted) Navigator.of(ctx, rootNavigator: true).pop();
+                    if (updated is Map && mounted) {
+                      setState(() => _worker = Map<String, dynamic>.from(updated));
+                    }
+                    messenger.showSnackBar(SnackBar(content: Text(s.transferSuccess)));
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                  }
+                },
+                child: Text(s.save),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _generateSlipNow(_SalaryStats stats) async {
     try {
+      final advSum = _totalUnsettledAdvance;
+      final advIds = _unsettledAdvances.map((a) => a['id'].toString()).toList();
+      final netPay = (stats.totalEarned - advSum).clamp(0, double.infinity);
       await ref.read(apiClientProvider).post('/api/salary-slips', data: {
         'workerId': _worker['id'],
         'month': _month,
@@ -130,13 +210,17 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
         'overtimeAmount': double.parse(stats.earnedOt.toStringAsFixed(2)),
         'allowances': 0,
         'bonus': 0,
-        'deductions': 0,
-        'netPay': double.parse(stats.totalEarned.toStringAsFixed(2)),
+        'deductions': double.parse(advSum.toStringAsFixed(2)),
+        if (advSum > 0) 'deductionNotes': 'Kharchi/Advance: ${Formatters.inr(advSum)}',
+        if (advIds.isNotEmpty) 'settledAdvanceIds': advIds,
+        'netPay': double.parse(netPay.toStringAsFixed(2)),
         'paymentStatus': 'UNPAID',
       });
+      await _loadAttendance(silent: true);
       if (mounted) {
+        final s = AppStrings(ref.read(localeProvider));
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Salary slip generated in Payroll tab!')),
+          SnackBar(content: Text(s.t('Salary slip generated in Payroll tab!', 'सैलरी स्लिप बन गई!'))),
         );
       }
     } catch (e) {
@@ -149,7 +233,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
     final fatherCtrl = TextEditingController(text: _worker['fatherName']?.toString() ?? '');
     final desigCtrl = TextEditingController(text: _worker['designation']?.toString() ?? '');
     final deptCtrl = TextEditingController(text: _worker['department']?.toString() ?? '');
-    final phoneCtrl = TextEditingController(text: _worker['phone']?.toString() ?? '');
+    final phoneCtrl = TextEditingController(text: initialIndiaPhoneText(_worker['phone']?.toString()));
     final addressCtrl = TextEditingController(text: _worker['address']?.toString() ?? '');
     final aadharCtrl = TextEditingController(text: _worker['aadharNumber']?.toString() ?? '');
     final panCtrl = TextEditingController(text: _worker['panNumber']?.toString() ?? '');
@@ -161,6 +245,8 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
 
     String salaryType = _worker['salaryType']?.toString() ?? 'DAILY';
     String status = _worker['status']?.toString() ?? 'ACTIVE';
+    String? selectedSiteId = _worker['siteId']?.toString();
+    if (selectedSiteId != null && selectedSiteId.isEmpty) selectedSiteId = null;
 
     showModalBottomSheet(
       context: context,
@@ -190,7 +276,15 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone')),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone',
+                    hintText: '+91 9876543210',
+                    prefixIcon: Icon(Icons.phone_outlined, size: 19),
+                  ),
+                ),
                 const SizedBox(height: 10),
                 TextField(controller: addressCtrl, decoration: const InputDecoration(labelText: 'Address')),
                 const SizedBox(height: 10),
@@ -230,6 +324,22 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                   ],
                   onChanged: (v) => setModal(() => status = v ?? 'ACTIVE'),
                 ),
+                if (_sites.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String?>(
+                    initialValue: _sites.any((e) => e['id'].toString() == selectedSiteId) ? selectedSiteId : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Assigned Site'),
+                    items: [
+                      const DropdownMenuItem<String?>(value: null, child: Text('Unassigned')),
+                      ..._sites.map((st) => DropdownMenuItem<String?>(
+                            value: st['id'].toString(),
+                            child: Text(st['name']?.toString() ?? 'Site', overflow: TextOverflow.ellipsis),
+                          )),
+                    ],
+                    onChanged: (v) => setModal(() => selectedSiteId = v),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -262,13 +372,14 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                           'fatherName': fatherCtrl.text.trim(),
                           'designation': desigCtrl.text.trim(),
                           'department': deptCtrl.text.trim(),
-                          'phone': phoneCtrl.text.trim(),
+                          'phone': normalizeIndiaPhoneForSave(phoneCtrl.text),
                           'address': addressCtrl.text.trim(),
                           'aadharNumber': aadharCtrl.text.trim(),
                           'panNumber': panCtrl.text.trim(),
                           'salaryType': salaryType,
                           'basicSalary': double.tryParse(wageCtrl.text) ?? 0,
                           'status': status,
+                          'siteId': selectedSiteId,
                           'bankName': bankCtrl.text.trim(),
                           'bankAccount': accCtrl.text.trim(),
                           'ifsc': ifscCtrl.text.trim(),
@@ -276,7 +387,13 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                         },
                       );
                       if (updated is Map<String, dynamic> && mounted) {
-                        setState(() => _worker = updated);
+                        setState(() {
+                          _worker = {
+                            ...updated,
+                            if (selectedSiteId != null && _sites.any((e) => e['id'].toString() == selectedSiteId))
+                              'site': _sites.firstWhere((e) => e['id'].toString() == selectedSiteId),
+                          };
+                        });
                       }
                       if (ctx.mounted) Navigator.pop(ctx);
                       messenger.showSnackBar(const SnackBar(content: Text('Worker details updated')));
@@ -333,7 +450,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings(ref.watch(localeProvider));
-    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? true;
+    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final primary = isDark ? AppColors.primaryDark : AppColors.primaryLight;
@@ -466,12 +583,24 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                         Text(Formatters.inr(stats.earnedOt), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    FilledButton.icon(
-                      onPressed: () => _generateSlipNow(stats),
-                      icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                      label: Text(s.generateSlipMonth),
-                    ),
+                    if (_totalUnsettledAdvance > 0) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(s.unsettledAdvances, style: const TextStyle(fontSize: 12.5, color: AppColors.danger, fontWeight: FontWeight.w600)),
+                          Text('- ${Formatters.inr(_totalUnsettledAdvance)}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.danger)),
+                        ],
+                      ),
+                    ],
+                    if (isAdmin) ...[
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () => _generateSlipNow(stats),
+                        icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                        label: Text(s.generateSlipMonth),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -496,6 +625,7 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                 child: Column(
                   children: [
                     _DetailRow(label: 'Designation', value: _worker['designation']?.toString() ?? '—'),
+                    _DetailRow(label: 'Site', value: _worker['site']?['name']?.toString() ?? s.unassigned),
                     _DetailRow(label: 'Department', value: _worker['department']?.toString() ?? '—'),
                     _DetailRow(label: "Father's Name", value: _worker['fatherName']?.toString() ?? '—'),
                     _DetailRow(label: 'Phone', value: _worker['phone']?.toString() ?? '—'),
@@ -518,6 +648,18 @@ class _WorkerDetailScreenState extends ConsumerState<WorkerDetailScreen> {
                           ),
                         ),
                         if (isAdmin) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _showTransferSiteSheet(s),
+                              icon: const Icon(Icons.swap_horiz_outlined, size: 18),
+                              label: Text(s.transferSite),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 42),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: OutlinedButton.icon(

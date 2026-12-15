@@ -55,15 +55,15 @@ class AppStrings {
 
   // Navigation
   String get navHome => t('Home', 'होम');
-  String get navAttendance => t('Attendance', 'उपस्थिति');
+  String get navAttendance => t('Attendance', 'हाज़िरी');
   String get navInvoices => t('Invoices', 'इनवॉइस');
-  String get navOps => t('Site Ops', 'साइट कार्य');
+  String get navOps => t('Site Ops', 'साइट काम');
   String get navMore => t('More', 'मेनू');
 
-  String get titleAttendance => t('Daily Attendance', 'दैनिक उपस्थिति');
+  String get titleAttendance => t('Daily Attendance', 'रोज़ की हाज़िरी');
   String get titleInvoices => t('Invoices & Billing', 'इनवॉइस और बिलिंग');
-  String get titleOps => t('Site Operations', 'साइट संचालन');
-  String get titleMore => t('Account & Menu', 'खाता और मेनू');
+  String get titleOps => t('Site Operations', 'साइट का काम');
+  String get titleMore => t('Account & Menu', 'मेरा खाता व मेनू');
   String get pressBackAgain => t('Press back again to exit app', 'बाहर निकलने के लिए फिर से बैक दबाएँ');
 
   // Onboarding
@@ -110,44 +110,58 @@ class AppStrings {
   String get liveSync => t('Live Sync', 'लाइव सिंक');
   String get admin => t('Admin', 'एडमिन');
   String get siteManager => t('Site Mgr', 'साइट मैनेजर');
-  String get todaysAttendance => t("Today's Attendance", 'आज की उपस्थिति');
-  String get workersOnSite => t('Workers on site', 'साइट पर कर्मचारी');
-  String get activeSites => t('Active Sites', 'सक्रिय साइट्स');
+  String get todaysAttendance => t("Today's Attendance", 'आज की हाज़िरी');
+  String get workersOnSite => t('Workers on site', 'साइट पर वर्कर');
+  String get activeSites => t('Active Sites', 'चालू साइट्स');
   String get erectionPiping => t('Erection & piping', 'इरेक्शन और पाइपिंग');
-  String get monthlyRevenue => t('Monthly Revenue', 'मासिक आय');
-  String get currentBilling => t('Current billing', 'वर्तमान बिलिंग');
-  String get pendingInvoices => t('Pending Invoices', 'बकाया इनवॉइस');
-  String get awaitingPayment => t('Awaiting payment', 'भुगतान बाकी');
-  String get quickActions => t('Quick Actions', 'त्वरित कार्य');
-  String get markAttendance => t('Mark Attendance', 'उपस्थिति लगाएँ');
+  String get monthlyRevenue => t('Monthly Revenue', 'मासिक बिलिंग');
+  String get currentBilling => t('Current billing', 'इस महीने का बिल');
+  String get pendingInvoices => t('Pending Invoices', 'बकाया बिल');
+  String get awaitingPayment => t('Awaiting payment', 'पेमेंट बाकी');
+  String get quickActions => t('Quick Actions', 'जल्दी काम करें');
+  String get markAttendance => t('Mark Attendance', 'हाज़िरी लगाएँ');
   String get salarySlips => t('Salary Slips', 'सैलरी स्लिप');
   String get certificates => t('Certificates', 'प्रमाण पत्र');
-  String get employees => t('Employees', 'कर्मचारी');
-  String get pendingApprovals => t('Pending Approvals', 'लंबित स्वीकृतियाँ');
-  String get reject => t('Reject', 'अस्वीकार करें');
-  String get approve => t('Approve', 'स्वीकृत करें');
+  String get employees => t('Employees', 'सभी वर्कर');
+  String get pendingApprovals => t('Pending Approvals', 'मंज़ूरी बाकी');
+  String get reject => t('Reject', 'रद्द करें');
+  String get approve => t('Approve', 'मंज़ूर करें');
   String get addSite => t('Add Site', 'साइट जोड़ें');
   String get addNewSite => t('Add New Site', 'नई साइट जोड़ें');
   String get siteName => t('Site Name *', 'साइट का नाम *');
-  String get location => t('Location', 'स्थान / पता');
+  String get location => t('Location', 'जगह / पता');
   String get contract => t('Contract', 'कॉन्ट्रैक्ट');
   String get saveSite => t('Save Site', 'साइट सहेजें');
   String get noSitesAdded => t('No sites added yet', 'अभी कोई साइट नहीं जुड़ी है');
   String get tapAddSite => t('Tap Add Site to register your first location', 'पहली साइट जोड़ने के लिए साइट जोड़ें दबाएँ');
+  String get pendingMaterialReqs => t('Material Requests', 'सामान की माँग');
+  String get awaitingApproval => t('Pending approval', 'मंज़ूरी बाकी');
+  String get todaySiteSpend => t("Today's Site Spend", 'आज का साइट खर्चा');
+  String get expensesAndKharchi => t('Expenses & Kharchi', 'खर्चा और खर्ची');
 
-  // Attendance
-  String get allPresent => t('All Present', 'सभी उपस्थित');
+  // Attendance (Rural-First)
+  String get allPresent => t('Mark All Present', 'सबको हाज़िर करें');
   String get allSites => t('All Sites', 'सभी साइट्स');
-  String get searchName => t('Search name...', 'नाम खोजें...');
-  String get present => t('Present', 'उपस्थित');
-  String get absent => t('Absent', 'अनुपस्थित');
-  String get halfDay => t('Half Day', 'आधा दिन');
-  String get overtimeHours => t('Overtime Hours', 'ओवरटाइम घंटे');
-  String get offlinePending => t('offline updates pending', 'ऑफ़लाइन अपडेट सिंक बाकी');
+  String get searchName => t('Search worker name...', 'वर्कर का नाम खोजें...');
+  String get present => t('P (Present)', 'P (हाज़िर)');
+  String get absent => t('A (Absent)', 'A (गैरहाज़िर)');
+  String get halfDay => t('H (Half Day)', 'H (आधा दिन)');
+  String get overtimeHours => t('Overtime', 'ओवरटाइम');
+  String get offlinePending => t('offline entries saved', 'एंट्री ऑफ़लाइन सेव हैं');
+  String get offlineModeBanner => t('Offline Mode', 'ऑफ़लाइन मोड');
   String get syncNow => t('Sync Now', 'अभी सिंक करें');
-  String get noActiveWorkers => t('No active workers', 'कोई सक्रिय कर्मचारी नहीं');
-  String get addWorkersPrompt => t('Add workers in Employees Directory to mark attendance.', 'उपस्थिति लगाने के लिए कर्मचारी सूची में वर्कर जोड़ें।');
-  String get attendanceCleared => t('Attendance cleared', 'उपस्थिति हटा दी गई');
+  String get noActiveWorkers => t('No active workers on this site', 'इस साइट पर कोई वर्कर नहीं है');
+  String get addWorkersPrompt => t('Ask Admin to assign workers to this site.', 'इस साइट पर वर्कर जोड़ने के लिए एडमिन से बोलें।');
+  String get attendanceCleared => t('Attendance cleared', 'हाज़िरी हटा दी गई');
+  String get shiftDay => t('Day', 'दिन (Day)');
+  String get shiftNight => t('Night', 'रात (Night)');
+  String get whatsappSummary => t('WhatsApp Report', 'WhatsApp रिपोर्ट');
+  String get callWorker => t('Call', 'कॉल करें');
+  String get selectSitePrompt => t('Select a site first', 'पहले साइट चुनें');
+  String confirmBulkTitle(String siteName, int count) => t(
+        'Mark $count workers present at $siteName?',
+        'क्या आप $siteName के $count वर्कर को हाज़िर करना चाहते हैं?',
+      );
 
   // Workers & Detail
   String get employeesDirectory => t('Employees Directory', 'कर्मचारी सूची');
@@ -201,14 +215,30 @@ class AppStrings {
   String get currentlyWorking => t('Currently Working', 'वर्तमान में कार्यरत');
   String get generateIssueCert => t('Generate & Issue Certificate', 'प्रमाण पत्र बनाएँ और जारी करें');
 
-  // Site Ops
-  String get tabMaterials => t('Materials', 'सामग्री');
-  String get tabMeasurements => t('Measurements', 'माप (BOQ)');
-  String get tabExpenses => t('Expenses', 'खर्च');
-  String get requestMaterial => t('Request Site Material', 'साइट सामग्री की माँग');
-  String get submitMaterialReq => t('Submit Material Request', 'सामग्री माँग भेजें');
-  String get logExpense => t('Log Expense', 'खर्च दर्ज करें');
-  String get saveExpense => t('Save Expense', 'खर्च सहेजें');
+  // Site Ops (4 Tabs: Advances, Materials, Expenses, DPR/BOQ)
+  String get tabAdvances => t('Kharchi', 'खर्ची');
+  String get tabMaterials => t('Materials', 'सामान');
+  String get tabExpenses => t('Expenses', 'खर्चा');
+  String get tabProgress => t('Work / BOQ', 'काम व फोटो');
+  String get tabMeasurements => t('BOQ Measure', 'काम की नाप (BOQ)');
+  String get giveAdvance => t('Give Kharchi / Advance', 'खर्ची / एडवांस दें');
+  String get saveAdvance => t('Save Kharchi', 'खर्ची सहेजें');
+  String get requestMaterial => t('Request Material', 'सामान मँगवाएँ');
+  String get submitMaterialReq => t('Send Material Request', 'सामान की माँग भेजें');
+  String get logExpense => t('Site Expense', 'साइट खर्चा लिखें');
+  String get saveExpense => t('Save Expense', 'खर्चा सहेजें');
+  String get addProgressPhoto => t("Today's Work (Photo)", 'आज का काम (फोटो)');
+  String get saveProgress => t('Save Daily Progress', 'आज का काम सहेजें');
+  String get addMeasurement => t('Add BOQ Measurement', 'काम की नाप (BOQ) जोड़ें');
+  String get statusPending => t('Pending', 'पेंडिंग');
+  String get statusApproved => t('Approved', 'मंज़ूर');
+  String get statusRejected => t('Rejected', 'रद्द');
+  String get addBillPhoto => t('Add Bill Photo', 'बिल की फोटो जोड़ें');
+  String get addSitePhoto => t('Take / Pick Work Photo', 'काम की फोटो लें');
+  String get cameraLabel => t('Camera', 'कैमरा');
+  String get galleryLabel => t('Gallery', 'गैलरी');
+  String get transferSite => t('Transfer Site', 'साइट बदलें');
+  String get unsettledAdvances => t('Unsettled Kharchi / Advance', 'बकाया खर्ची / एडवांस');
 
   // More & Profile
   String get workforceBilling => t('Workforce & Billing', 'कर्मचारी और बिलिंग');
@@ -290,4 +320,28 @@ class AppStrings {
   String get aboutAppSub => t('Version & developer info', 'वर्जन और डेवलपर जानकारी');
   String get designedByLabel => t('Designed & Developed by', 'डिज़ाइन एवं डेवलप');
   String get versionLabel => t('Version', 'वर्जन');
+
+  // Phone/Email Login & Site-Wise Access
+  String get emailOrPhoneLabel => t('Email or Phone Number', 'ईमेल या फ़ोन नंबर');
+  String get enterEmailOrPhone => t('Enter email or 10-digit phone', 'ईमेल या 10 अंकों का फ़ोन नंबर दर्ज करें');
+  String get enterValidEmailOrPhone => t('Enter a valid email or 10-digit phone number', 'सही ईमेल या 10 अंकों का फ़ोन नंबर डालें');
+  String get assignSites => t('Assign Site(s)', 'साइट चुनें (जिम्मेदारी)');
+  String get allRoles => t('All', 'सभी');
+  String get mySiteDetails => t('My Assigned Site Details', 'मेरी साइट का विवरण');
+  String get siteDetails => t('Site Details', 'साइट विवरण');
+  String get employeesOnSite => t('Employees on Site', 'साइट के कर्मचारी');
+  String get addEmployeeToSite => t('Add / Assign Employee', 'साइट पर कर्मचारी जोड़ें');
+  String get assignExistingWorker => t('Assign Existing Employee', 'मौजूदा कर्मचारी चुनें');
+  String get removeFromSite => t('Remove from Site', 'साइट से हटाएँ');
+  String get unassigned => t('Unassigned', 'अनअसाइंड');
+  String get allSitesLabel => t('All Sites', 'सभी साइटें');
+
+  // Contractor Site Command Center (Tools, Attendance, Salary)
+  String get toolsAndMaterials => t('Tools & Materials', 'टूल्स और सामग्री');
+  String get allocateToolMaterial => t('Allocate Tool / Material', 'टूल / सामग्री भेजें');
+  String get returnToStock => t('Return to Stock', 'स्टॉक में वापस लें');
+  String get employeesAndSalary => t('Employees & Salary', 'कर्मचारी और वेतन');
+  String get siteSummaryTab => t('Site Summary', 'साइट सारांश');
+  String get monthEarnedLabel => t('Month Salary', 'माह का वेतन');
+  String get transferSuccess => t('Worker site updated', 'वर्कर की साइट बदल दी गई');
 }

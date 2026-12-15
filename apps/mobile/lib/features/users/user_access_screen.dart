@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/india_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/theme/app_theme.dart';
@@ -17,7 +18,9 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
   bool _loading = true;
   String? _error;
   List<dynamic> _users = [];
+  List<dynamic> _sites = [];
   String _search = '';
+  String _roleFilter = 'ALL'; // ALL | ADMIN | SITE_MANAGER
 
   @override
   void initState() {
@@ -32,10 +35,14 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
     });
     try {
       final api = ref.read(apiClientProvider);
-      final data = await api.get('/api/users');
+      final results = await Future.wait([
+        api.get('/api/users'),
+        api.get('/api/sites'),
+      ]);
       if (!mounted) return;
       setState(() {
-        _users = (data as List?) ?? [];
+        _users = (results[0] as List?) ?? [];
+        _sites = (results[1] as List?) ?? [];
         _loading = false;
       });
     } catch (e) {
@@ -47,18 +54,46 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
     }
   }
 
+  List<String> _extractSiteIds(Map<String, dynamic> user) {
+    final access = (user['siteAccess'] as List?) ?? const [];
+    final ids = <String>[];
+    for (final a in access) {
+      if (a is Map) {
+        final sid = a['siteId']?.toString() ?? a['site']?['id']?.toString();
+        if (sid != null && sid.isNotEmpty && !ids.contains(sid)) {
+          ids.add(sid);
+        }
+      }
+    }
+    return ids;
+  }
+
+  List<String> _extractSiteNames(Map<String, dynamic> user) {
+    final access = (user['siteAccess'] as List?) ?? const [];
+    final names = <String>[];
+    for (final a in access) {
+      if (a is Map && a['site'] is Map) {
+        final n = a['site']['name']?.toString() ?? '';
+        if (n.isNotEmpty && !names.contains(n)) names.add(n);
+      }
+    }
+    return names;
+  }
+
   void _showGrantAccessSheet(AppStrings s) {
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final passwordCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController(text: initialIndiaPhoneText());
     String selectedRole = 'SITE_MANAGER';
+    final selectedSiteIds = <String>{};
     bool obscure = true;
     bool saving = false;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -91,6 +126,16 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                 ),
                 const SizedBox(height: 12),
                 TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: '${s.phone} (${s.t('For Phone Login', 'फ़ोन लॉगिन के लिए')})',
+                    hintText: '+91 9876543210',
+                    prefixIcon: const Icon(Icons.phone_outlined, size: 19),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
                   controller: passwordCtrl,
                   obscureText: obscure,
                   decoration: InputDecoration(
@@ -101,15 +146,6 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                       icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 19),
                       onPressed: () => setSheet(() => obscure = !obscure),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(
-                    labelText: s.phone,
-                    prefixIcon: const Icon(Icons.phone_outlined, size: 19),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -136,6 +172,34 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                     if (sel.isNotEmpty) setSheet(() => selectedRole = sel.first);
                   },
                 ),
+                if (selectedRole == 'SITE_MANAGER' && _sites.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    s.assignSites,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _sites.map((site) {
+                      final sid = site['id'].toString();
+                      final selected = selectedSiteIds.contains(sid);
+                      final empCnt = site['employeeCount'] ?? 0;
+                      return FilterChip(
+                        label: Text('${site['name']} ($empCnt)'),
+                        selected: selected,
+                        onSelected: (val) => setSheet(() {
+                          if (val) {
+                            selectedSiteIds.add(sid);
+                          } else {
+                            selectedSiteIds.remove(sid);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 FilledButton(
                   onPressed: saving
@@ -150,29 +214,27 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                             );
                             return;
                           }
+                          if (selectedRole == 'SITE_MANAGER' && _sites.isNotEmpty && selectedSiteIds.isEmpty) {
+                            messenger.showSnackBar(
+                              SnackBar(content: Text(s.t('Please assign at least one site for Site Manager', 'कृपया साइट मैनेजर के लिए कम से कम एक साइट चुनें'))),
+                            );
+                            return;
+                          }
                           setSheet(() => saving = true);
                           try {
                             final currentUser = ref.read(authProvider).user;
-                            final res = await ref.read(apiClientProvider).post('/api/users', data: {
+                            await ref.read(apiClientProvider).post('/api/users', data: {
                               'name': nameCtrl.text.trim(),
                               'email': emailCtrl.text.trim().toLowerCase(),
                               'password': passwordCtrl.text,
-                              'phone': phoneCtrl.text.trim(),
+                              'phone': normalizeIndiaPhoneForSave(phoneCtrl.text),
                               'role': selectedRole,
+                              'siteIds': selectedRole == 'SITE_MANAGER' ? selectedSiteIds.toList() : <String>[],
                               if (currentUser != null) 'createdById': currentUser.id,
                             });
-                            if (!ctx.mounted) return;
-                            Navigator.pop(ctx);
-                            final needsConfirm = res is Map && res['confirmationRequired'] == true;
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  needsConfirm
-                                      ? '${s.accessGranted} (${s.t('Verify email if Supabase confirm-email is enabled', 'यदि ईमेल वेरिफिकेशन चालू है तो ईमेल कन्फर्म करें')})'
-                                      : s.accessGranted,
-                                ),
-                              ),
-                            );
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            if (ctx.mounted) Navigator.of(ctx, rootNavigator: true).pop();
+                            messenger.showSnackBar(SnackBar(content: Text(s.accessGranted)));
                             _load();
                           } catch (e) {
                             setSheet(() => saving = false);
@@ -186,6 +248,130 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
                       : Text(s.grantAccess),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showManageRoleSiteSheet(Map<String, dynamic> user, AppStrings s) {
+    final phoneCtrl = TextEditingController(text: initialIndiaPhoneText(user['phone']?.toString()));
+    String selectedRole = (user['role'] ?? 'SITE_MANAGER').toString();
+    final selectedSiteIds = _extractSiteIds(user).toSet();
+    bool saving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${user['name']}',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  '${user['email']}',
+                  style: TextStyle(fontSize: 12.5, color: Theme.of(ctx).hintColor),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    labelText: '${s.phone} (${s.t('Phone Login', 'फ़ोन लॉगिन')})',
+                    hintText: '+91 9876543210',
+                    prefixIcon: const Icon(Icons.phone_outlined, size: 19),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(s.selectRole, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(
+                      value: 'SITE_MANAGER',
+                      label: Text(s.siteManager, style: const TextStyle(fontSize: 12)),
+                      icon: const Icon(Icons.engineering_outlined, size: 16),
+                    ),
+                    ButtonSegment(
+                      value: 'ADMIN',
+                      label: Text(s.admin, style: const TextStyle(fontSize: 12)),
+                      icon: const Icon(Icons.admin_panel_settings_outlined, size: 16),
+                    ),
+                  ],
+                  selected: {selectedRole},
+                  onSelectionChanged: (sel) {
+                    if (sel.isNotEmpty) setSheet(() => selectedRole = sel.first);
+                  },
+                ),
+                if (selectedRole == 'SITE_MANAGER' && _sites.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Text(s.assignSites, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: _sites.map((site) {
+                      final sid = site['id'].toString();
+                      final selected = selectedSiteIds.contains(sid);
+                      final empCnt = site['employeeCount'] ?? 0;
+                      return FilterChip(
+                        label: Text('${site['name']} ($empCnt)'),
+                        selected: selected,
+                        onSelected: (val) => setSheet(() {
+                          if (val) {
+                            selectedSiteIds.add(sid);
+                          } else {
+                            selectedSiteIds.remove(sid);
+                          }
+                        }),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          setSheet(() => saving = true);
+                          try {
+                            await ref.read(apiClientProvider).patch('/api/users/${user['id']}', data: {
+                              'role': selectedRole,
+                              'phone': normalizeIndiaPhoneForSave(phoneCtrl.text),
+                              'siteIds': selectedRole == 'SITE_MANAGER' ? selectedSiteIds.toList() : <String>[],
+                            });
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            if (ctx.mounted) Navigator.of(ctx, rootNavigator: true).pop();
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  selectedRole == 'ADMIN'
+                                      ? s.t('${user['name']} updated to Admin', '${user['name']} को एडमिन बना दिया गया')
+                                      : s.t('Site Manager access updated', 'साइट मैनेजर एक्सेस अपडेट हो गया'),
+                                ),
+                              ),
+                            );
+                            _load();
+                          } catch (e) {
+                            setSheet(() => saving = false);
+                            messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(s.saveChanges),
                 ),
               ],
             ),
@@ -215,6 +401,7 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -264,8 +451,8 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                             'phone': (user['phone'] ?? '').toString(),
                             'role': (user['role'] ?? 'SITE_MANAGER').toString(),
                           });
-                          if (!ctx.mounted) return;
-                          Navigator.pop(ctx);
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          if (ctx.mounted) Navigator.of(ctx, rootNavigator: true).pop();
                           messenger.showSnackBar(
                             SnackBar(content: Text(s.t('Password updated! User can log in now.', 'पासवर्ड अपडेट हो गया! यूज़र अब लॉगिन कर सकते हैं।'))),
                           );
@@ -284,18 +471,6 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _toggleRole(Map<String, dynamic> user) async {
-    final currentRole = (user['role'] ?? 'SITE_MANAGER').toString();
-    final nextRole = currentRole == 'ADMIN' ? 'SITE_MANAGER' : 'ADMIN';
-    try {
-      await ref.read(apiClientProvider).patch('/api/users/${user['id']}', data: {'role': nextRole});
-      _load();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-    }
   }
 
   Future<void> _deleteUser(Map<String, dynamic> user, AppStrings s) async {
@@ -333,11 +508,14 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
     final primary = isDark ? AppColors.primaryDark : AppColors.primaryLight;
 
     final filtered = _users.where((u) {
+      final role = (u['role'] ?? 'SITE_MANAGER').toString();
+      if (_roleFilter != 'ALL' && role != _roleFilter) return false;
       if (_search.isEmpty) return true;
       final q = _search.toLowerCase();
       final name = (u['name'] ?? '').toString().toLowerCase();
       final email = (u['email'] ?? '').toString().toLowerCase();
-      return name.contains(q) || email.contains(q);
+      final phone = (u['phone'] ?? '').toString().toLowerCase();
+      return name.contains(q) || email.contains(q) || phone.contains(q);
     }).toList();
 
     return Scaffold(
@@ -371,6 +549,36 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
               ),
             ),
           ),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                ChoiceChip(
+                  label: Text('${s.allRoles} (${_users.length})', style: const TextStyle(fontSize: 12)),
+                  selected: _roleFilter == 'ALL',
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _roleFilter = 'ALL'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text('${s.admin} (${_users.where((u) => u['role'] == 'ADMIN').length})', style: const TextStyle(fontSize: 12)),
+                  selected: _roleFilter == 'ADMIN',
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _roleFilter = 'ADMIN'),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: Text('${s.siteManager} (${_users.where((u) => u['role'] != 'ADMIN').length})', style: const TextStyle(fontSize: 12)),
+                  selected: _roleFilter == 'SITE_MANAGER',
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => setState(() => _roleFilter = 'SITE_MANAGER'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -398,6 +606,8 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                                 final isSelf = u['id']?.toString() == currentUserId;
                                 final isAdminRole = u['role'] == 'ADMIN';
                                 final isActive = u['status'] != 'INACTIVE';
+                                final phone = (u['phone'] ?? '').toString().trim();
+                                final siteNames = _extractSiteNames(u);
 
                                 return Card(
                                   child: Padding(
@@ -433,6 +643,13 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                                                     (u['email'] ?? '').toString(),
                                                     style: TextStyle(fontSize: 12.5, color: muted),
                                                   ),
+                                                  if (phone.isNotEmpty) ...[
+                                                    const SizedBox(height: 1),
+                                                    Text(
+                                                      phone,
+                                                      style: TextStyle(fontSize: 12, color: muted),
+                                                    ),
+                                                  ],
                                                 ],
                                               ),
                                             ),
@@ -442,6 +659,26 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                                             ),
                                           ],
                                         ),
+                                        if (!isAdminRole) ...[
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: siteNames.isEmpty
+                                                ? [
+                                                    StatusBadge(
+                                                      label: s.t('No site assigned', 'कोई साइट असाइन नहीं'),
+                                                      color: AppColors.danger,
+                                                    ),
+                                                  ]
+                                                : siteNames
+                                                    .map((sn) => StatusBadge(
+                                                          label: '${s.t('Site', 'साइट')}: $sn',
+                                                          color: AppColors.primaryDark,
+                                                        ))
+                                                    .toList(),
+                                          ),
+                                        ],
                                         const SizedBox(height: 10),
                                         const Divider(height: 1),
                                         const SizedBox(height: 8),
@@ -465,15 +702,16 @@ class _UserAccessScreenState extends ConsumerState<UserAccessScreen> {
                                                     visualDensity: VisualDensity.compact,
                                                   ),
                                                   if (!isSelf) ...[
-                                                    TextButton(
-                                                      onPressed: () => _toggleRole(u),
+                                                    TextButton.icon(
+                                                      onPressed: () => _showManageRoleSiteSheet(u, s),
+                                                      icon: const Icon(Icons.edit_outlined, size: 15),
+                                                      label: Text(
+                                                        s.t('Role & Site', 'रोल व साइट'),
+                                                        style: const TextStyle(fontSize: 12),
+                                                      ),
                                                       style: TextButton.styleFrom(
                                                         padding: const EdgeInsets.symmetric(horizontal: 8),
                                                         visualDensity: VisualDensity.compact,
-                                                      ),
-                                                      child: Text(
-                                                        isAdminRole ? s.siteManager : s.admin,
-                                                        style: const TextStyle(fontSize: 12),
                                                       ),
                                                     ),
                                                     TextButton(

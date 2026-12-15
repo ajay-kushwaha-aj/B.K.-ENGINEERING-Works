@@ -5,6 +5,7 @@ import { Navigation } from "@/components/navigation";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { withIndiaPhonePrefix, normalizeIndiaPhoneForSave } from "shared";
 import {
   User,
   Mail,
@@ -81,7 +82,7 @@ export default function ProfilePage() {
       setEmail(storedEmail);
       setName(storedName);
       setRole(storedRole);
-      setPhone(storedPhone);
+      setPhone(withIndiaPhonePrefix(storedPhone));
       setAvatar(storedAvatar);
 
       // Fetch latest profile details from database
@@ -90,7 +91,7 @@ export default function ProfilePage() {
         const userData = await res.json();
         if (userData) {
           if (userData.name) setName(userData.name);
-          if (userData.phone) setPhone(userData.phone);
+          setPhone(withIndiaPhonePrefix(userData.phone));
           if (userData.avatar) setAvatar(userData.avatar);
           if (userData.role) setRole(userData.role);
         }
@@ -132,6 +133,7 @@ export default function ProfilePage() {
     setErrorMessage(null);
 
     try {
+      const normalizedPhone = normalizeIndiaPhoneForSave(phone);
       // 1. Update Database
       const res = await fetch("/api/users/profile", {
         method: "PUT",
@@ -139,7 +141,7 @@ export default function ProfilePage() {
         body: JSON.stringify({
           email,
           name,
-          phone,
+          phone: normalizedPhone,
           avatar
         })
       });
@@ -156,7 +158,7 @@ export default function ProfilePage() {
         parsed.user = {
           ...parsed.user,
           name,
-          phone,
+          phone: normalizedPhone,
           avatar
         };
         localStorage.setItem("bk_session", JSON.stringify(parsed));

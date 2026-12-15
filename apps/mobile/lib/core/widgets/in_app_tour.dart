@@ -26,12 +26,14 @@ class _TourStepData {
 class InAppTourOverlay extends StatefulWidget {
   final GlobalKey navBarKey;
   final AppStrings strings;
+  final bool isAdmin;
   final VoidCallback onFinishOrSkip;
 
   const InAppTourOverlay({
     super.key,
     required this.navBarKey,
     required this.strings,
+    this.isAdmin = true,
     required this.onFinishOrSkip,
   });
 
@@ -59,16 +61,17 @@ class _InAppTourOverlayState extends State<InAppTourOverlay> {
           title: s.tour2Title,
           description: s.tour2Desc,
         ),
+        if (widget.isAdmin)
+          _TourStepData(
+            navIndex: 2,
+            imagePath: 'assets/images/onboarding_payroll.jpg',
+            icon: Icons.receipt_long_outlined,
+            accent: AppColors.amber,
+            title: s.tour3Title,
+            description: s.tour3Desc,
+          ),
         _TourStepData(
-          navIndex: 2,
-          imagePath: 'assets/images/onboarding_payroll.jpg',
-          icon: Icons.receipt_long_outlined,
-          accent: AppColors.amber,
-          title: s.tour3Title,
-          description: s.tour3Desc,
-        ),
-        _TourStepData(
-          navIndex: 3,
+          navIndex: widget.isAdmin ? 3 : 2,
           imagePath: 'assets/images/onboarding_ops.jpg',
           icon: Icons.engineering_outlined,
           accent: AppColors.primaryLight,
@@ -76,7 +79,7 @@ class _InAppTourOverlayState extends State<InAppTourOverlay> {
           description: s.tour4Desc,
         ),
         _TourStepData(
-          navIndex: 4,
+          navIndex: widget.isAdmin ? 4 : 3,
           imagePath: 'assets/images/onboarding_payroll.jpg',
           icon: Icons.manage_accounts_outlined,
           accent: AppColors.success,

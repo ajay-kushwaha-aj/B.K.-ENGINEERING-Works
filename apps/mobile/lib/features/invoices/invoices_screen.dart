@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/pdf/pdf_generator.dart';
 import '../../core/realtime/realtime_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/industrial_widgets.dart';
+import '../auth/auth_provider.dart';
 
 class InvoicesScreen extends ConsumerStatefulWidget {
   const InvoicesScreen({super.key});
@@ -111,9 +113,151 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
     );
   }
 
+  Future<void> _deleteInvoiceWithDoubleAuth(Map<String, dynamic> inv, AppStrings s) async {
+    final user = ref.read(authProvider).user;
+    if (user == null || !user.isAdmin) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.t('Only Admin can delete invoices', 'केवल एडमिन ही इनवॉइस डिलीट कर सकता है'))),
+      );
+      return;
+    }
+
+    final invNum = inv['invoiceNumber']?.toString() ?? 'INV';
+    final custName = inv['customer']?['name']?.toString() ?? 'Customer';
+    final totalStr = Formatters.inr(num.tryParse(inv['grandTotal']?.toString() ?? '0') ?? 0);
+
+    // Step 1: Confirmation Dialog
+    final step1 = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.t('Delete Invoice?', 'इनवॉइस डिलीट करें?')),
+        content: Text(
+          s.t(
+            'Are you sure you want to permanently delete $invNum ($custName • $totalStr)? This will also remove linked payment records.',
+            'क्या आप वाकई $invNum ($custName • $totalStr) को स्थायी रूप से डिलीट करना चाहते हैं? इससे जुड़े भुगतान रिकॉर्ड भी हट जाएंगे।',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx, rootNavigator: true).pop(false), child: Text(s.cancel)),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(ctx, rootNavigator: true).pop(true),
+            child: Text(s.t('Continue', 'आगे बढ़ें')),
+          ),
+        ],
+      ),
+    );
+    if (step1 != true || !mounted) return;
+
+    // Step 2: Double Authentication (Re-enter Admin Password)
+    final passCtrl = TextEditingController();
+    bool obscure = true;
+    bool verifying = false;
+    String? authError;
+
+    final deleted = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.security_outlined, color: AppColors.danger, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  s.t('Admin Re-Authentication', 'एडमिन सुरक्षा सत्यापन'),
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                s.t(
+                  'Enter your Admin password to confirm deleting $invNum:',
+                  '$invNum को डिलीट करने की पुष्टि के लिए अपना एडमिन पासवर्ड दर्ज करें:',
+                ),
+                style: const TextStyle(fontSize: 13),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: passCtrl,
+                obscureText: obscure,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: s.passwordLabel,
+                  hintText: s.enterPassword,
+                  errorText: authError,
+                  prefixIcon: const Icon(Icons.lock_outline, size: 19),
+                  suffixIcon: IconButton(
+                    icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 19),
+                    onPressed: () => setDlg(() => obscure = !obscure),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: verifying ? null : () => Navigator.of(ctx, rootNavigator: true).pop(false),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+              onPressed: verifying
+                  ? null
+                  : () async {
+                      if (passCtrl.text.length < 6) {
+                        setDlg(() => authError = s.minPassword);
+                        return;
+                      }
+                      setDlg(() {
+                        verifying = true;
+                        authError = null;
+                      });
+                      try {
+                        await Supabase.instance.client.auth.signInWithPassword(
+                          email: user.email,
+                          password: passCtrl.text,
+                        );
+                        await ref.read(apiClientProvider).delete('/api/invoices/${inv['id']}');
+                        if (ctx.mounted) Navigator.of(ctx, rootNavigator: true).pop(true);
+                      } catch (e) {
+                        setDlg(() {
+                          verifying = false;
+                          authError = s.t('Incorrect password or verification failed', 'गलत पासवर्ड या सत्यापन विफल');
+                        });
+                      }
+                    },
+              child: verifying
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : Text(s.t('Verify & Delete', 'सत्यापित कर डिलीट करें')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Future.delayed(const Duration(milliseconds: 300), passCtrl.dispose);
+
+    if (deleted == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.t('Invoice $invNum deleted', 'इनवॉइस $invNum डिलीट हो गया'))),
+      );
+      _load(silent: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings(ref.watch(localeProvider));
+    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
     final border = isDark ? AppColors.darkBorder : AppColors.lightBorder;
@@ -196,15 +340,6 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 10),
-                VisualHelpBanner(
-                  imagePath: 'assets/images/onboarding_payroll.jpg',
-                  title: s.guideInvoicesTitle,
-                  description: s.guideInvoicesDesc,
-                  accentColor: AppColors.amber,
-                  prefKey: 'invoices',
-                  showGuideLabel: s.showGuide,
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -338,6 +473,12 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                                                 await PdfGenerator.shareDirect(bytes, '${inv['invoiceNumber'] ?? 'invoice'}.pdf');
                                               },
                                             ),
+                                            if (isAdmin)
+                                              IconButton(
+                                                tooltip: s.remove,
+                                                icon: const Icon(Icons.delete_outline, size: 20, color: AppColors.danger),
+                                                onPressed: () => _deleteInvoiceWithDoubleAuth(inv, s),
+                                              ),
                                           ],
                                         ),
                                       ],

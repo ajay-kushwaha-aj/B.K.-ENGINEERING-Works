@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../core/constants/india_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/network/api_client.dart';
 import '../../core/realtime/realtime_service.dart';
@@ -18,6 +19,8 @@ class WorkersScreen extends ConsumerStatefulWidget {
 
 class _WorkersScreenState extends ConsumerState<WorkersScreen> {
   List<dynamic> _workers = [];
+  List<dynamic> _sites = [];
+  String _selectedSiteFilter = 'ALL'; // ALL | UNASSIGNED | <siteId>
   String _search = '';
   bool _loading = true;
   RealtimeSyncHandle? _syncHandle;
@@ -26,7 +29,7 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
   void initState() {
     super.initState();
     _loadWorkers();
-    _syncHandle = subscribeToTables(['Worker'], () {
+    _syncHandle = subscribeToTables(['Worker', 'Site'], () {
       if (mounted) _loadWorkers(silent: true);
     });
   }
@@ -41,10 +44,29 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
     if (!silent) setState(() => _loading = true);
     try {
       final api = ref.read(apiClientProvider);
-      final res = await api.get('/api/workers');
+      final user = ref.read(authProvider).user;
+      final isAdmin = user?.isAdmin ?? false;
+      final allowedSiteIds = user?.allowedSiteIds ?? const <String>[];
+
+      if (!isAdmin && allowedSiteIds.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _workers = [];
+            _sites = [];
+            _loading = false;
+          });
+        }
+        return;
+      }
+
+      final results = await Future.wait([
+        api.get('/api/workers'),
+        api.get('/api/sites'),
+      ]);
       if (mounted) {
         setState(() {
-          _workers = res is List ? res : [];
+          _workers = results[0] is List ? results[0] as List : [];
+          _sites = results[1] is List ? results[1] as List : [];
           _loading = false;
         });
       }
@@ -59,13 +81,17 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
   void _showAddWorkerSheet(AppStrings s) {
     final nameCtrl = TextEditingController();
     final desigCtrl = TextEditingController(text: 'Welder');
-    final phoneCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController(text: initialIndiaPhoneText());
     final wageCtrl = TextEditingController(text: '800');
     String salaryType = 'DAILY';
+    String? selectedSiteId = _selectedSiteFilter != 'ALL' && _selectedSiteFilter != 'UNASSIGNED'
+        ? _selectedSiteFilter
+        : (_sites.isNotEmpty ? _sites.first['id'].toString() : null);
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Padding(
           padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
@@ -83,8 +109,28 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
                 TextField(
                   controller: phoneCtrl,
                   keyboardType: TextInputType.phone,
-                  decoration: InputDecoration(labelText: s.phone),
+                  decoration: InputDecoration(
+                    labelText: s.phone,
+                    hintText: '+91 9876543210',
+                    prefixIcon: const Icon(Icons.phone_outlined, size: 19),
+                  ),
                 ),
+                if (_sites.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String?>(
+                    initialValue: selectedSiteId,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: s.t('Assign Site', 'साइट चुनें')),
+                    items: [
+                      DropdownMenuItem<String?>(value: null, child: Text(s.unassigned)),
+                      ..._sites.map((st) => DropdownMenuItem<String?>(
+                            value: st['id'].toString(),
+                            child: Text(st['name']?.toString() ?? 'Site', overflow: TextOverflow.ellipsis),
+                          )),
+                    ],
+                    onChanged: (v) => setModalState(() => selectedSiteId = v),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 Row(
                   children: [
@@ -113,19 +159,22 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () async {
-                    if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) return;
+                    final normalizedPhone = normalizeIndiaPhoneForSave(phoneCtrl.text);
+                    if (nameCtrl.text.trim().isEmpty || normalizedPhone.isEmpty) return;
                     try {
                       final api = ref.read(apiClientProvider);
                       await api.post('/api/workers', data: {
                         'name': nameCtrl.text.trim(),
                         'designation': desigCtrl.text.trim(),
-                        'phone': phoneCtrl.text.trim(),
+                        'phone': normalizedPhone,
                         'salaryType': salaryType,
                         'basicSalary': double.tryParse(wageCtrl.text) ?? 0,
                         'joiningDate': DateFormat('yyyy-MM-dd').format(DateTime.now()),
                         'status': 'ACTIVE',
+                        if (selectedSiteId != null) 'siteId': selectedSiteId,
                       });
-                      if (ctx.mounted) Navigator.pop(ctx);
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      if (ctx.mounted) Navigator.of(ctx, rootNavigator: true).pop();
                       _loadWorkers(silent: true);
                     } catch (e) {
                       if (ctx.mounted) {
@@ -146,16 +195,23 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings(ref.watch(localeProvider));
-    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? true;
+    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? false;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final muted = isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted;
 
     final filtered = _workers.where((w) {
+      final sid = w['siteId']?.toString();
+      if (_selectedSiteFilter == 'UNASSIGNED' && (sid != null && sid.isNotEmpty)) return false;
+      if (_selectedSiteFilter != 'ALL' && _selectedSiteFilter != 'UNASSIGNED' && sid != _selectedSiteFilter) {
+        return false;
+      }
       if (_search.trim().isEmpty) return true;
       final q = _search.toLowerCase();
       return (w['name']?.toString().toLowerCase().contains(q) ?? false) ||
           (w['designation']?.toString().toLowerCase().contains(q) ?? false);
     }).toList();
+
+    final unassignedCount = _workers.where((w) => w['siteId'] == null || w['siteId'].toString().isEmpty).length;
 
     return Scaffold(
       appBar: AppBar(title: Text(s.employeesDirectory)),
@@ -169,7 +225,7 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
             child: TextField(
               onChanged: (v) => setState(() => _search = v),
               decoration: InputDecoration(
@@ -179,6 +235,45 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
               ),
             ),
           ),
+          if (_sites.isNotEmpty) ...[
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  ChoiceChip(
+                    label: Text('${s.allSitesLabel} (${_workers.length})', style: const TextStyle(fontSize: 12)),
+                    selected: _selectedSiteFilter == 'ALL',
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) => setState(() => _selectedSiteFilter = 'ALL'),
+                  ),
+                  const SizedBox(width: 8),
+                  ..._sites.map((st) {
+                    final sid = st['id'].toString();
+                    final cnt = _workers.where((w) => w['siteId']?.toString() == sid).length;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text('${st['name']} ($cnt)', style: const TextStyle(fontSize: 12)),
+                        selected: _selectedSiteFilter == sid,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() => _selectedSiteFilter = sid),
+                      ),
+                    );
+                  }),
+                  if (isAdmin && unassignedCount > 0)
+                    ChoiceChip(
+                      label: Text('${s.unassigned} ($unassignedCount)', style: const TextStyle(fontSize: 12)),
+                      selected: _selectedSiteFilter == 'UNASSIGNED',
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => setState(() => _selectedSiteFilter = 'UNASSIGNED'),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -229,10 +324,28 @@ class _WorkersScreenState extends ConsumerState<WorkersScreen> {
                                   ),
                                   subtitle: Padding(
                                     padding: const EdgeInsets.only(top: 3),
-                                    child: Text(
-                                      (w['designation']?.toString() ?? 'Staff'),
-                                      style: TextStyle(fontSize: 13, color: muted),
-                                      overflow: TextOverflow.ellipsis,
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          (w['designation']?.toString() ?? 'Staff'),
+                                          style: TextStyle(fontSize: 13, color: muted),
+                                        ),
+                                        if (w['site']?['name'] != null)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.amber.withValues(alpha: 0.14),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              w['site']['name'].toString(),
+                                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.amber),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                   trailing: Row(

@@ -16,7 +16,10 @@ import {
   X, 
   AlertCircle,
   Building,
-  CheckCircle2
+  CheckCircle2,
+  Users,
+  Wrench,
+  Eye
 } from "lucide-react";
 
 interface Contract {
@@ -35,6 +38,9 @@ interface Site {
   location: string | null;
   createdAt: string;
   contract?: Contract;
+  workers?: { id: string }[];
+  materialIssues?: { id: string }[];
+  siteAccess?: { user: { id: string; name: string; email: string; phone?: string | null; role: string } }[];
 }
 
 export default function SiteManagementPage() {
@@ -68,6 +74,26 @@ export default function SiteManagementPage() {
 
   const [token, setToken] = React.useState("");
   const [userRole, setUserRole] = React.useState("");
+  const [overviewSite, setOverviewSite] = React.useState<any | null>(null);
+  const [overviewLoading, setOverviewLoading] = React.useState(false);
+
+  const openSiteOverview = async (siteId: string) => {
+    setOverviewLoading(true);
+    setOverviewSite({ loading: true });
+    try {
+      const res = await fetch(`/api/sites/${siteId}/overview`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load site overview");
+      setOverviewSite(data);
+    } catch (err: any) {
+      setErrorMsg(err.message);
+      setOverviewSite(null);
+    } finally {
+      setOverviewLoading(false);
+    }
+  };
 
   React.useEffect(() => {
     const sessionStr = localStorage.getItem("bk_session");
@@ -446,17 +472,23 @@ export default function SiteManagementPage() {
                   <tr>
                     <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-muted-foreground">Site Name</th>
                     <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-muted-foreground">Contract Connection</th>
-                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-muted-foreground">Location Address</th>
-                    {isAdmin && <th className="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">Actions</th>}
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-muted-foreground">Site Manager(s)</th>
+                    <th className="px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-muted-foreground">Staff & Tools</th>
+                    <th className="px-6 py-4 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border bg-card">
-                  {filteredSites.map(s => (
+                  {filteredSites.map(s => {
+                    const mgrs = (s.siteAccess || []).map(a => a.user).filter(Boolean);
+                    const staffCount = s.workers?.length ?? 0;
+                    const toolsCount = s.materialIssues?.length ?? 0;
+                    return (
                     <tr key={s.id} className="hover:bg-muted/30 transition-colors">
                       <td className="px-6 py-4">
                         <div className="font-semibold text-foreground flex items-center gap-2">
                           <MapPin size={14} className="text-secondary" /> {s.name}
                         </div>
+                        <div className="text-xs text-muted-foreground font-mono mt-0.5">{s.location || "No address"}</div>
                       </td>
                       <td className="px-6 py-4">
                         {s.contract ? (
@@ -464,37 +496,68 @@ export default function SiteManagementPage() {
                             <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-300 font-extrabold uppercase px-1.5 py-0.5 rounded">
                               {s.contract.contractNumber}
                             </span>
-                            <div className="text-xs text-muted-foreground font-medium truncate max-w-[200px]">{s.contract.name}</div>
+                            <div className="text-xs text-muted-foreground font-medium truncate max-w-[180px]">{s.contract.name}</div>
                           </div>
                         ) : (
                           <span className="text-xs text-danger font-semibold">Orphaned Site</span>
                         )}
                       </td>
                       <td className="px-6 py-4">
-                        <span className="text-xs text-muted-foreground font-mono">{s.location || "No coordinates provided"}</span>
-                      </td>
-                      {isAdmin && (
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex justify-end gap-2">
-                            <button
-                              onClick={() => openEditSite(s)}
-                              className="p-1 hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
-                              title="Edit Site"
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button
-                              onClick={() => handleSiteDelete(s.id, s.name)}
-                              className="p-1 hover:text-danger text-muted-foreground transition-colors cursor-pointer"
-                              title="Delete Site"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                        {mgrs.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {mgrs.map(m => (
+                              <span key={m.id} className="text-[11px] px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-semibold">
+                                {m.name}
+                              </span>
+                            ))}
                           </div>
-                        </td>
-                      )}
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Unassigned</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                            <Users size={13} /> {staffCount} Staff
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                            <Wrench size={13} /> {toolsCount} Tools
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div className="flex justify-end items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openSiteOverview(s.id)}
+                            className="h-8 px-2.5 text-xs flex items-center gap-1 cursor-pointer"
+                          >
+                            <Eye size={13} /> Overview
+                          </Button>
+                          {isAdmin && (
+                            <>
+                              <button
+                                onClick={() => openEditSite(s)}
+                                className="p-1 hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
+                                title="Edit Site"
+                              >
+                                <Edit2 size={14} />
+                              </button>
+                              <button
+                                onClick={() => handleSiteDelete(s.id, s.name)}
+                                className="p-1 hover:text-danger text-muted-foreground transition-colors cursor-pointer"
+                                title="Delete Site"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -616,6 +679,142 @@ export default function SiteManagementPage() {
                   </Button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* MODAL 3: SITE COMMAND OVERVIEW (Staff, Attendance, Salary, Tools/Materials) */}
+        {overviewSite && (
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+            <div className="bg-card w-full max-w-4xl max-h-[90vh] rounded-2xl border border-border shadow-2xl flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between p-5 border-b border-border bg-slate-50/50 dark:bg-slate-900/20">
+                <div>
+                  <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
+                    <MapPin size={18} className="text-secondary" />
+                    {overviewSite.loading ? "Loading Site Overview..." : overviewSite.site?.name}
+                  </h3>
+                  {!overviewSite.loading && overviewSite.site?.location && (
+                    <p className="text-xs text-muted-foreground mt-0.5">{overviewSite.site.location}</p>
+                  )}
+                </div>
+                <button onClick={() => setOverviewSite(null)} className="p-1.5 hover:bg-muted rounded-lg cursor-pointer">
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="p-6 overflow-y-auto space-y-6">
+                {overviewLoading || overviewSite.loading ? (
+                  <div className="flex items-center justify-center py-16">
+                    <Loader2 className="animate-spin text-secondary" size={32} />
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      <div className="p-3.5 rounded-xl border border-border bg-muted/20">
+                        <div className="text-[11px] font-bold uppercase text-muted-foreground">Active Staff</div>
+                        <div className="text-xl font-extrabold mt-1">{overviewSite.todaySummary?.totalActive ?? 0}</div>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-border bg-emerald-500/10">
+                        <div className="text-[11px] font-bold uppercase text-emerald-700 dark:text-emerald-300">Present Today</div>
+                        <div className="text-xl font-extrabold mt-1 text-emerald-700 dark:text-emerald-300">
+                          {overviewSite.todaySummary?.present ?? 0} / {overviewSite.todaySummary?.totalActive ?? 0}
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-border bg-blue-500/10">
+                        <div className="text-[11px] font-bold uppercase text-blue-700 dark:text-blue-300">Month Accrued Salary</div>
+                        <div className="text-xl font-extrabold mt-1 text-blue-700 dark:text-blue-300">
+                          ₹{Number(overviewSite.totalMonthSalary || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                        </div>
+                      </div>
+                      <div className="p-3.5 rounded-xl border border-border bg-amber-500/10">
+                        <div className="text-[11px] font-bold uppercase text-amber-700 dark:text-amber-300">Tools & Materials</div>
+                        <div className="text-xl font-extrabold mt-1 text-amber-700 dark:text-amber-300">
+                          {(overviewSite.toolsAndMaterials || []).length}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <h4 className="text-sm font-bold mb-2 flex items-center gap-2">
+                        <Users size={15} className="text-secondary" /> Employees, Attendance & Accrued Salary (This Month)
+                      </h4>
+                      <div className="border border-border rounded-xl overflow-x-auto">
+                        <table className="min-w-full divide-y divide-border text-sm">
+                          <thead className="bg-muted/40">
+                            <tr>
+                              <th className="px-4 py-2.5 text-left text-xs font-bold uppercase text-muted-foreground">Employee</th>
+                              <th className="px-4 py-2.5 text-left text-xs font-bold uppercase text-muted-foreground">Today</th>
+                              <th className="px-4 py-2.5 text-left text-xs font-bold uppercase text-muted-foreground">Month Days / OT</th>
+                              <th className="px-4 py-2.5 text-right text-xs font-bold uppercase text-muted-foreground">Earned Salary</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {(overviewSite.workers || []).length === 0 ? (
+                              <tr>
+                                <td colSpan={4} className="px-4 py-6 text-center text-xs text-muted-foreground">No employees assigned to this site yet.</td>
+                              </tr>
+                            ) : (
+                              (overviewSite.workers || []).map((w: any) => (
+                                <tr key={w.id}>
+                                  <td className="px-4 py-2.5">
+                                    <div className="font-semibold">{w.name}</div>
+                                    <div className="text-xs text-muted-foreground">{w.designation}</div>
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-muted">{w.todayStatus}</span>
+                                  </td>
+                                  <td className="px-4 py-2.5 text-xs">
+                                    {w.monthPresentDays}d Present • {w.monthOtHours}h OT
+                                  </td>
+                                  <td className="px-4 py-2.5 text-right font-bold">
+                                    ₹{Number(w.monthEarnedSalary || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                                  </td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-sm font-bold flex items-center gap-2">
+                          <Wrench size={15} className="text-secondary" /> Allocated Tools, Machines & Materials
+                        </h4>
+                        <a href="/inventory" className="text-xs font-bold text-secondary hover:underline">Manage Inventory Allocation →</a>
+                      </div>
+                      <div className="border border-border rounded-xl overflow-x-auto">
+                        <table className="min-w-full divide-y divide-border text-sm">
+                          <thead className="bg-muted/40">
+                            <tr>
+                              <th className="px-4 py-2.5 text-left text-xs font-bold uppercase text-muted-foreground">Tool / Material</th>
+                              <th className="px-4 py-2.5 text-left text-xs font-bold uppercase text-muted-foreground">Qty</th>
+                              <th className="px-4 py-2.5 text-left text-xs font-bold uppercase text-muted-foreground">Status</th>
+                              <th className="px-4 py-2.5 text-left text-xs font-bold uppercase text-muted-foreground">Notes</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {(overviewSite.toolsAndMaterials || []).length === 0 ? (
+                              <tr>
+                                <td colSpan={4} className="px-4 py-6 text-center text-xs text-muted-foreground">No tools or materials allocated to this site yet.</td>
+                              </tr>
+                            ) : (
+                              (overviewSite.toolsAndMaterials || []).map((t: any) => (
+                                <tr key={t.id}>
+                                  <td className="px-4 py-2.5 font-semibold">{t.product?.name || "Item"}</td>
+                                  <td className="px-4 py-2.5 text-xs font-bold">{t.qty} {t.product?.unit || ""}</td>
+                                  <td className="px-4 py-2.5 text-xs font-bold">{t.approvalStatus}</td>
+                                  <td className="px-4 py-2.5 text-xs text-muted-foreground">{t.reason || "—"}</td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
         )}

@@ -16,6 +16,7 @@ import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/onboarding/splash_screen.dart';
 import '../../features/ops/ops_screen.dart';
 import '../../features/payroll/salary_slips_screen.dart';
+import '../../features/sites/site_detail_screen.dart';
 import '../../features/users/user_access_screen.dart';
 import '../../features/workers/worker_detail_screen.dart';
 import '../../features/workers/workers_screen.dart';
@@ -58,6 +59,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final loggingIn = loc == '/login';
       if (!auth.isAuthenticated && !loggingIn) return '/login';
       if (auth.isAuthenticated && loggingIn) return '/dashboard';
+      if (auth.isAuthenticated && !(auth.user?.isAdmin ?? false)) {
+        if (loc.startsWith('/invoices') ||
+            loc.startsWith('/payroll') ||
+            loc.startsWith('/certificates') ||
+            loc.startsWith('/user-access')) {
+          return '/dashboard';
+        }
+      }
       return null;
     },
     routes: [
@@ -106,6 +115,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/invoices/create', builder: (_, _) => const CreateInvoiceScreen()),
       GoRoute(path: '/user-access', builder: (_, _) => const UserAccessScreen()),
       GoRoute(path: '/about', builder: (_, _) => const AboutAppScreen()),
+      GoRoute(
+        path: '/site-detail',
+        builder: (context, state) {
+          final st = (state.extra as Map<String, dynamic>?) ?? {};
+          return SiteDetailScreen(site: st);
+        },
+      ),
     ],
   );
 });
@@ -159,24 +175,32 @@ class _MainShellState extends ConsumerState<_MainShell> {
     }
   }
 
-  void _onSelectTab(int idx) {
-    if (idx != widget.navigationShell.currentIndex) {
+  void _onSelectTab(int visualIdx, bool isAdmin) {
+    final targetBranch = isAdmin
+        ? visualIdx
+        : (visualIdx >= 2 ? visualIdx + 1 : visualIdx);
+    if (targetBranch != widget.navigationShell.currentIndex) {
       setState(() {
-        _tabHistory.remove(idx);
-        _tabHistory.add(idx);
+        _tabHistory.remove(targetBranch);
+        _tabHistory.add(targetBranch);
       });
     }
     widget.navigationShell.goBranch(
-      idx,
-      initialLocation: idx == widget.navigationShell.currentIndex,
+      targetBranch,
+      initialLocation: targetBranch == widget.navigationShell.currentIndex,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isAdmin = ref.watch(authProvider).user?.isAdmin ?? false;
     final s = AppStrings(ref.watch(localeProvider));
     final showTour = ref.watch(inAppTourVisibleProvider);
+    final branchIndex = widget.navigationShell.currentIndex;
+    final selectedNavIndex = isAdmin
+        ? branchIndex
+        : (branchIndex >= 3 ? branchIndex - 1 : (branchIndex == 2 ? 0 : branchIndex));
 
     return PopScope(
       canPop: false,
@@ -246,12 +270,13 @@ class _MainShellState extends ConsumerState<_MainShell> {
               ),
               child: NavigationBar(
                 key: _navBarKey,
-                selectedIndex: widget.navigationShell.currentIndex,
-                onDestinationSelected: _onSelectTab,
+                selectedIndex: selectedNavIndex.clamp(0, isAdmin ? 4 : 3),
+                onDestinationSelected: (idx) => _onSelectTab(idx, isAdmin),
                 destinations: [
                   NavigationDestination(icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: s.navHome),
                   NavigationDestination(icon: const Icon(Icons.how_to_reg_outlined), selectedIcon: const Icon(Icons.how_to_reg), label: s.navAttendance),
-                  NavigationDestination(icon: const Icon(Icons.receipt_long_outlined), selectedIcon: const Icon(Icons.receipt_long), label: s.navInvoices),
+                  if (isAdmin)
+                    NavigationDestination(icon: const Icon(Icons.receipt_long_outlined), selectedIcon: const Icon(Icons.receipt_long), label: s.navInvoices),
                   NavigationDestination(icon: const Icon(Icons.engineering_outlined), selectedIcon: const Icon(Icons.engineering), label: s.navOps),
                   NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: s.navMore),
                 ],
@@ -262,6 +287,7 @@ class _MainShellState extends ConsumerState<_MainShell> {
             InAppTourOverlay(
               navBarKey: _navBarKey,
               strings: s,
+              isAdmin: isAdmin,
               onFinishOrSkip: _dismissTour,
             ),
         ],

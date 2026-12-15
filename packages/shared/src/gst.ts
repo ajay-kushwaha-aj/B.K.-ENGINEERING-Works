@@ -154,3 +154,31 @@ export const INDIAN_STATES = [
   "Uttarakhand",
   "West Bengal"
 ];
+
+export const DEFAULT_INDIA_PHONE_PREFIX = "+91 ";
+
+export function withIndiaPhonePrefix(raw?: string | null): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return DEFAULT_INDIA_PHONE_PREFIX;
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits || digits === "91") return DEFAULT_INDIA_PHONE_PREFIX;
+  if (digits.length === 10) return `+91 ${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2)}`;
+  }
+  return trimmed.startsWith("+") ? trimmed : `+91 ${trimmed}`;
+}
+
+export function normalizeIndiaPhoneForSave(raw?: string | null): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits || (trimmed.startsWith("+") && digits === "91")) {
+    return "";
+  }
+  if (digits.length === 10) return `+91 ${digits}`;
+  if (digits.length === 12 && digits.startsWith("91")) {
+    return `+91 ${digits.slice(2)}`;
+  }
+  return trimmed.startsWith("+") ? trimmed : `+91 ${digits}`;
+}

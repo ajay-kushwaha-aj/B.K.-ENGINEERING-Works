@@ -3,7 +3,14 @@
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CompanySchema, CompanyType, INDIAN_STATES } from "shared";
+import {
+  CompanySchema,
+  CompanyType,
+  INDIAN_STATES,
+  DEFAULT_INDIA_PHONE_PREFIX,
+  withIndiaPhonePrefix,
+  normalizeIndiaPhoneForSave,
+} from "shared";
 import { Navigation } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -117,7 +124,7 @@ export default function SettingsPage() {
       pan: "",
       address: "",
       email: "",
-      phone: "",
+      phone: DEFAULT_INDIA_PHONE_PREFIX,
       website: "",
       bankName: "",
       bankAccount: "",
@@ -150,7 +157,10 @@ export default function SettingsPage() {
         }
 
         if (data) {
-          reset(data);
+          reset({
+            ...data,
+            phone: withIndiaPhonePrefix(data.phone),
+          });
           setLogoPreview(data.logoUrl || null);
           setSignaturePreview(data.signatureUrl || null);
           setSealPreview(data.sealUrl || null);
@@ -190,6 +200,7 @@ export default function SettingsPage() {
       // Upsert company details into database
       const companyPayload = {
         ...data,
+        phone: normalizeIndiaPhoneForSave(data.phone),
         updatedAt: new Date().toISOString(),
       };
 
@@ -838,7 +849,7 @@ function UserAccessManager() {
   const [newUser, setNewUser] = React.useState({
     email: "",
     name: "",
-    phone: "",
+    phone: DEFAULT_INDIA_PHONE_PREFIX,
     role: "SITE_MANAGER"
   });
 
@@ -950,12 +961,15 @@ function UserAccessManager() {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${token}`
         },
-        body: JSON.stringify(newUser)
+        body: JSON.stringify({
+          ...newUser,
+          phone: normalizeIndiaPhoneForSave(newUser.phone),
+        })
       });
       const data = await res.json();
       if (res.ok) {
         setStatusMsg({ type: "success", text: `Successfully invited user ${newUser.email}!` });
-        setNewUser({ email: "", name: "", phone: "", role: "SITE_MANAGER" });
+        setNewUser({ email: "", name: "", phone: DEFAULT_INDIA_PHONE_PREFIX, role: "SITE_MANAGER" });
         loadData();
       } else {
         throw new Error(data.error || "Failed to create user");

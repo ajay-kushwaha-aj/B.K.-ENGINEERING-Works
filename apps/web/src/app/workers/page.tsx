@@ -4,7 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { WorkerSchema, WorkerType, formatEmployeeId } from "shared";
+import {
+  WorkerSchema,
+  WorkerType,
+  formatEmployeeId,
+  DEFAULT_INDIA_PHONE_PREFIX,
+  withIndiaPhonePrefix,
+  normalizeIndiaPhoneForSave,
+} from "shared";
 import { Navigation } from "@/components/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -59,9 +66,11 @@ const EmployeeAvatar = ({ className, size = 24 }: { className?: string; size?: n
 
 export default function WorkersPage() {
   const [workers, setWorkers] = React.useState<WorkerType[]>([]);
+  const [sites, setSites] = React.useState<{ id: string; name: string }[]>([]);
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
   const [deptFilter, setDeptFilter] = React.useState("");
+  const [siteFilter, setSiteFilter] = React.useState("");
   const [isLoading, setIsLoading] = React.useState(true);
   const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [editingWorker, setEditingWorker] = React.useState<WorkerType | null>(null);
@@ -88,6 +97,7 @@ export default function WorkersPage() {
       if (search) queryParams.set("search", search);
       if (statusFilter) queryParams.set("status", statusFilter);
       if (deptFilter) queryParams.set("department", deptFilter);
+      if (siteFilter) queryParams.set("siteId", siteFilter);
 
       const res = await fetch(`/api/workers?${queryParams.toString()}`);
       const data = await res.json();
@@ -102,7 +112,18 @@ export default function WorkersPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [search, statusFilter, deptFilter]);
+  }, [search, statusFilter, deptFilter, siteFilter]);
+
+  React.useEffect(() => {
+    const sessionStr = localStorage.getItem("bk_session");
+    const token = sessionStr ? JSON.parse(sessionStr)?.token : "";
+    if (token) {
+      fetch("/api/sites", { headers: { Authorization: `Bearer ${token}` } })
+        .then(r => r.ok ? r.json() : [])
+        .then(d => { if (Array.isArray(d)) setSites(d); })
+        .catch(() => {});
+    }
+  }, []);
 
   React.useEffect(() => {
     fetchWorkers();
@@ -131,7 +152,7 @@ export default function WorkersPage() {
       fatherName: "",
       designation: "",
       department: "",
-      phone: "",
+      phone: DEFAULT_INDIA_PHONE_PREFIX,
       email: "",
       address: "",
       aadharNumber: "",
@@ -158,6 +179,7 @@ export default function WorkersPage() {
     // Format date for input
     const formatted = {
       ...worker,
+      phone: withIndiaPhonePrefix(worker.phone),
       joiningDate: worker.joiningDate ? new Date(worker.joiningDate).toISOString().split("T")[0] : "",
     };
     reset(formatted);
@@ -167,13 +189,17 @@ export default function WorkersPage() {
   const onSubmit = async (data: WorkerType) => {
     setErrorMsg(null);
     try {
+      const normalizedPhone = normalizeIndiaPhoneForSave(data.phone);
+      if (!normalizedPhone) {
+        throw new Error("Phone number is required");
+      }
       const url = editingWorker ? `/api/workers/${editingWorker.id}` : "/api/workers";
       const method = editingWorker ? "PUT" : "POST";
       
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({ ...data, phone: normalizedPhone }),
       });
 
       const result = await res.json();
@@ -257,6 +283,18 @@ export default function WorkersPage() {
               {departments.map(d => (
                 <option key={d} value={d}>{d}</option>
               ))}
+            </select>
+
+            <select
+              value={siteFilter}
+              onChange={(e) => setSiteFilter(e.target.value)}
+              className="h-11 rounded-xl border border-border bg-card text-foreground px-3 focus:outline-none focus:ring-2 focus:ring-secondary/50 cursor-pointer text-sm"
+            >
+              <option value="">All Sites</option>
+              {sites.map(st => (
+                <option key={st.id} value={st.id}>{st.name}</option>
+              ))}
+              <option value="UNASSIGNED">Unassigned</option>
             </select>
           </div>
         </div>
@@ -549,7 +587,7 @@ export default function WorkersPage() {
                       <Input
                         label="Phone Number *"
                         placeholder="+91 9876543210"
-                        maxLength={15}
+                        maxLength={16}
                         error={errors.phone?.message}
                         {...register("phone")}
                       />
@@ -597,6 +635,19 @@ export default function WorkersPage() {
                           ))}
                         </select>
                       </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-sm font-semibold text-foreground">Assigned Site</label>
+                      <select
+                        {...register("siteId")}
+                        className="h-11 w-full rounded-lg border border-border bg-background px-3 py-2 text-base focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary cursor-pointer"
+                      >
+                        <option value="">Unassigned</option>
+                        {sites.map(st => (
+                          <option key={st.id} value={st.id}>{st.name}</option>
+                        ))}
+                      </select>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

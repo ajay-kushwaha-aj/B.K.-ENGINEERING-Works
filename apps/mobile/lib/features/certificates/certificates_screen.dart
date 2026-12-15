@@ -419,16 +419,20 @@ class _CertificatesScreenState extends ConsumerState<CertificatesScreen> {
                                 ),
                               ),
                               IconButton(
-                                tooltip: s.t('Preview & Print', 'देखें और डाउनलोड करें'),
+                                tooltip: s.t('Preview & Download PDF', 'सर्टिफिकेट देखें और डाउनलोड करें'),
                                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
                                 onPressed: () async {
                                   final messenger = ScaffoldMessenger.of(context);
                                   try {
                                     final bytes = await PdfGenerator.buildCertificatePdf(c);
-                                    await PdfGenerator.previewAndShare(
+                                    if (!context.mounted) return;
+                                    await PdfGenerator.openCertificatePreview(
+                                      context,
                                       bytes,
                                       '${c['certificateNo'] ?? 'cert'}.pdf',
-                                      format: PdfGenerator.certificatePageFormat,
+                                      title: s.t('Experience Certificate', 'अनुभव प्रमाण पत्र'),
+                                      downloadLabel: s.t('Download / Save PDF', 'PDF डाउनलोड करें'),
+                                      printLabel: s.t('Print', 'प्रिंट'),
                                     );
                                   } catch (e) {
                                     messenger.showSnackBar(SnackBar(content: Text(e.toString())));
